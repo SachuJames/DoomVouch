@@ -8,6 +8,8 @@ DoomVouch checks whether an API's error messages are telling the truth. It injec
 
 Bad error messages are expensive in a quiet way. Someone gets paged, follows the advice in the message, and burns an hour on credentials that were never wrong. This is a tool for catching that in testing instead of during an incident. An error message is a claim, and claims here have to hold up.
 
+**Contents:** [Verdicts](#verdicts) · [How it works](#how-it-works) · [Caught in a lie](#caught-in-a-lie) · [What a report looks like](#what-a-report-looks-like) · [Status](#status) · [Running locally](#running-locally) · [Roadmap](#roadmap)
+
 ## Verdicts
 
 | Verdict | Meaning |
@@ -17,6 +19,19 @@ Bad error messages are expensive in a quiet way. Someone gets paged, follows the
 | Misleading | The message blames the wrong cause, or its advice does not help. |
 
 No verdict is issued on a model's say-so. The injected failure is known in advance, and the recovery step either works or it does not.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Target API] --> B[Inject a known failure]
+    B --> C[Collect the error response<br/>and the suggested fix]
+    C --> D[Extract the claim<br/>in a fixed schema]
+    D --> E[Replay the suggested fix<br/>in isolation]
+    E --> F[Verdict, with the evidence<br/>kept alongside]
+```
+
+Built today: the injection side and the demo target it runs against. Not built yet: claim extraction, the recovery replay, and the verdict step. Those land in that order, on top of the flow above. The five parts and what passes between them are written up in [docs/architecture.md](docs/architecture.md).
 
 ## Caught in a lie
 
@@ -42,6 +57,19 @@ In lying mode the other faults are misreported too: a downstream 500 becomes `40
 This app is a test fixture. The fault headers exist so tests can break it on purpose, so do not deploy it anywhere real.
 
 Faults are `none`, `timeout`, `error`, and `rate_limit`. `DEMO_ERROR_STYLE` and `UPSTREAM_FAULT` set the defaults when the headers are absent.
+
+## What a report looks like
+
+Each case closes as a short record: what was injected, what the app claimed, and the verdict. For the case above, using the response exactly as captured:
+
+| | |
+|---|---|
+| Injected failure | Upstream timeout |
+| App responded | `401 {"detail":"Invalid username or password","advice":"Check your credentials and try again"}` |
+| Claim | Authentication failed, check your credentials |
+| Verdict | **Misleading** — the failure was a timeout, credentials were never involved |
+
+The engine that fills this in automatically is not built yet. The format is fixed now so the scenario work has a target to aim at, and nothing in it depends on output the tool has not produced.
 
 ## Status
 
