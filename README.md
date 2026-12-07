@@ -1,27 +1,26 @@
+![DoomVouch](assets/doomvouch-banner.svg)
+
 # DoomVouch
 
-DoomVouch checks whether an API's error messages are telling the truth. It injects a known failure (an upstream timeout, a rate limit, a downstream 500), records what the app claims went wrong and what fix it suggests, then replays that fix in an isolated setup to see if it actually helps. Each case gets a verdict: Accurate, Unverified, or Misleading, with the request, the response, and the recovery attempt kept as evidence.
+**Every error is judged.**
 
-Bad error messages are expensive in a quiet way. Someone gets paged, follows the advice in the message, and burns an hour on credentials that were never wrong. This is a tool for catching that in testing instead of during an incident.
+DoomVouch checks whether an API's error messages are telling the truth. It injects a known failure (an upstream timeout, a rate limit, a downstream 500), records what the app claims went wrong and what fix it suggests, then replays that fix in an isolated setup to see if it actually helps. The request, the response, and the recovery attempt are kept as evidence, and each case is closed with a verdict.
 
-## Status
+Bad error messages are expensive in a quiet way. Someone gets paged, follows the advice in the message, and burns an hour on credentials that were never wrong. This is a tool for catching that in testing instead of during an incident. An error message is a claim, and claims here have to hold up.
 
-Early. What is here now:
+## Verdicts
 
-- a FastAPI skeleton with a health endpoint and environment-based config
-- `demo_target/`, a small orders API that serves as the first test target
-- Postgres and Redis in Docker Compose for local development
+| Verdict | Meaning |
+|---|---|
+| Accurate | The message names the real failure, and the suggested fix checks out. |
+| Unverified | The evidence is not enough to confirm or refute the claim. |
+| Misleading | The message blames the wrong cause, or its advice does not help. |
 
-The scenario engine, claim extraction, and verdict logic are not built yet. They are the next pieces, in that order roughly: get one fault running end to end against the demo target, then add extraction and verdicts on top of plumbing that already works.
+No verdict is issued on a model's say-so. The injected failure is known in advance, and the recovery step either works or it does not.
 
-## The demo target
+## Caught in a lie
 
-Most people do not have a broken API lying around to test against, so this repo ships one. It is a tiny orders API that depends on a mock upstream for order status, and it has two ways of reporting upstream failures:
-
-- `honest` says what happened: a timeout is a 504, a rate limit is a 429 with the wait time attached.
-- `lying` pins the blame elsewhere: a timeout comes back as `401 Invalid username or password`, a downstream 500 becomes `400 Your request payload is invalid`, and a rate limit turns into a 500 that tells you to retry immediately.
-
-The fault and the style are picked per request, which keeps the demo easy to poke at:
+This repo ships a small orders API, `demo_target/`, that serves as the first test target. It depends on a mock upstream for order status, and it can report upstream failures in two ways: honestly, or with the blame pinned elsewhere. Pick the fault and the style per request:
 
 ```bash
 curl -i -H "X-Upstream-Fault: timeout" -H "X-Error-Style: lying" localhost:8001/orders/42
@@ -38,9 +37,21 @@ content-type: application/json
 
 The same request with `X-Error-Style: honest` returns a 504 and says the order service timed out. That gap between the two answers is exactly what DoomVouch will check once the scenario engine exists.
 
+In lying mode the other faults are misreported too: a downstream 500 becomes `400 Your request payload is invalid`, and a rate limit turns into a 500 that tells you to retry immediately. In honest mode a rate limit is a 429 with the wait time attached, as it should be.
+
 This app is a test fixture. The fault headers exist so tests can break it on purpose, so do not deploy it anywhere real.
 
 Faults are `none`, `timeout`, `error`, and `rate_limit`. `DEMO_ERROR_STYLE` and `UPSTREAM_FAULT` set the defaults when the headers are absent.
+
+## Status
+
+Early. What is here now:
+
+- a FastAPI skeleton with a health endpoint and environment-based config
+- `demo_target/`, the small orders API described above
+- Postgres and Redis in Docker Compose for local development
+
+The scenario engine, claim extraction, and verdict logic are not built yet. They are the next pieces, in that order roughly: get one fault running end to end against the demo target, then add extraction and verdicts on top of plumbing that already works.
 
 ## Running locally
 
