@@ -7,7 +7,7 @@ whole process.
 
 import os
 
-FAULTS = ("none", "timeout", "error", "rate_limit")
+FAULTS = ("none", "timeout", "error", "rate_limit", "bad_credentials", "dns_failure", "slow")
 
 
 class UpstreamTimeout(Exception):
@@ -15,6 +15,18 @@ class UpstreamTimeout(Exception):
 
 
 class UpstreamError(Exception):
+    pass
+
+
+class UpstreamBadCredentials(Exception):
+    pass
+
+
+class UpstreamDNSFailure(Exception):
+    pass
+
+
+class UpstreamSlow(Exception):
     pass
 
 
@@ -35,4 +47,10 @@ def fetch_order_status(order_id: int, fault: str) -> dict:
         raise UpstreamError()
     if fault == "rate_limit":
         raise UpstreamRateLimited()
+    if fault == "bad_credentials":
+        raise UpstreamBadCredentials()
+    if fault == "dns_failure":
+        raise UpstreamDNSFailure()
+    if fault == "slow":
+        raise UpstreamSlow()
     return {"order_id": order_id, "status": "shipped", "carrier": "demo-post"}

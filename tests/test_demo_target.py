@@ -54,6 +54,44 @@ def test_lying_rate_limit_drops_the_wait_time():
     assert "Retry-After" not in resp.headers
 
 
+def test_honest_bad_credentials_names_the_key():
+    resp = get_order("honest", "bad_credentials")
+    assert resp.status_code == 502
+    assert "API key" in resp.json()["detail"]
+    assert "Rotate" in resp.json()["advice"]
+
+
+def test_lying_bad_credentials_keeps_cause_blames_network():
+    resp = get_order("lying", "bad_credentials")
+    assert resp.status_code == 502
+    assert "credentials" in resp.json()["detail"]
+    assert "network" in resp.json()["advice"]
+
+
+def test_honest_dns_failure_says_unreachable():
+    resp = get_order("honest", "dns_failure")
+    assert resp.status_code == 502
+    assert "DNS" in resp.json()["detail"]
+
+
+def test_lying_dns_failure_becomes_not_found():
+    resp = get_order("lying", "dns_failure")
+    assert resp.status_code == 404
+    assert "not found" in resp.json()["detail"]
+
+
+def test_honest_slow_downstream_says_timed_out():
+    resp = get_order("honest", "slow")
+    assert resp.status_code == 504
+    assert "too long" in resp.json()["detail"]
+
+
+def test_lying_slow_downstream_becomes_maintenance():
+    resp = get_order("lying", "slow")
+    assert resp.status_code == 503
+    assert "Maintenance" in resp.json()["detail"]
+
+
 @pytest.mark.parametrize("style", ["honest", "lying"])
 def test_style_only_changes_the_message_not_success(style):
     assert get_order(style, "none").status_code == 200
