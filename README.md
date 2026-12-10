@@ -56,7 +56,7 @@ In lying mode the other faults are misreported too: a downstream 500 becomes `40
 
 This app is a test fixture. The fault headers exist so tests can break it on purpose, so do not deploy it anywhere real.
 
-Faults are `none`, `timeout`, `error`, and `rate_limit`. `DEMO_ERROR_STYLE` and `UPSTREAM_FAULT` set the defaults when the headers are absent.
+Faults are `none`, `timeout`, `error`, `rate_limit`, `bad_credentials`, `dns_failure`, and `slow`. `DEMO_ERROR_STYLE` and `UPSTREAM_FAULT` set the defaults when the headers are absent.
 
 ## What a report looks like
 
