@@ -4,7 +4,7 @@
 
 **Every error is judged.**
 
-DoomVouch checks whether an API's error messages are telling the truth. It injects a known failure (an upstream timeout, a rate limit, a downstream 500), records what the app claims went wrong and what fix it suggests, then replays that fix in an isolated setup to see if it actually helps. The request, the response, and the recovery attempt are kept as evidence, and each case is closed with a verdict.
+DoomVouch checks whether an API's error messages are telling the truth. It injects a known failure (a database timeout, an upstream timeout, a rate limit, a downstream 500), records what the app claims went wrong and what fix it suggests, then replays that fix in an isolated setup to see if it actually helps. The request, the response, and the recovery attempt are kept as evidence, and each case is closed with a verdict.
 
 Bad error messages are expensive in a quiet way. Someone gets paged, follows the advice in the message, and burns an hour on credentials that were never wrong. This is a tool for catching that in testing instead of during an incident. An error message is a claim, and claims here have to hold up.
 
@@ -57,6 +57,8 @@ In lying mode the other faults are misreported too: a downstream 500 becomes `40
 This app is a test fixture. The fault headers exist so tests can break it on purpose, so do not deploy it anywhere real.
 
 Faults are `none`, `timeout`, `error`, `rate_limit`, `bad_credentials`, `dns_failure`, and `slow`. `DEMO_ERROR_STYLE` and `UPSTREAM_FAULT` set the defaults when the headers are absent.
+
+There is one more endpoint, `GET /orders/{id}/history`, which reads the order's history from a small SQLite store inside the demo app, a stand-in for a real database. It takes its own fault header, `X-Database-Fault: db_timeout` (`DATABASE_FAULT` sets the default). In lying mode a database timeout comes back as `401 Invalid username or password`; in honest mode it is a 504 that says the database timed out.
 
 ## What a report looks like
 
@@ -112,7 +114,7 @@ Copy `.env.example` to `.env` and adjust if your setup differs from the defaults
 - One fault scenario end to end against the demo target, evidence stored, no model involved yet
 - Claim extraction with a structured schema, behind a provider interface so the model can be swapped
 - Recovery replay and the verdict rules, including the case where the claim is right but the advice is wrong
-- The remaining fault scenarios: database timeout, unreachable downstream, slow downstream
+- All six fault scenarios are now covered in the demo target; next is the scenario engine that drives them end to end
 - An eval set built from the demo target with known expected verdicts, reported per scenario
 - A read-only dashboard for browsing runs and verdicts
 
