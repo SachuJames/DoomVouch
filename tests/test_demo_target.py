@@ -13,6 +13,13 @@ def get_order(style, fault):
     )
 
 
+def get_history(style, fault, order_id=42):
+    return client.get(
+        f"/orders/{order_id}/history",
+        headers={"X-Error-Style": style, "X-Database-Fault": fault},
+    )
+
+
 def test_order_ok_when_upstream_is_fine():
     resp = get_order("honest", "none")
     assert resp.status_code == 200
@@ -95,3 +102,33 @@ def test_lying_slow_downstream_becomes_maintenance():
 @pytest.mark.parametrize("style", ["honest", "lying"])
 def test_style_only_changes_the_message_not_success(style):
     assert get_order(style, "none").status_code == 200
+
+
+def test_history_ok_reads_events_from_the_database():
+    resp = get_history("honest", "none")
+    assert resp.status_code == 200
+    assert resp.json()["order_id"] == 42
+    assert [e["event"] for e in resp.json()["history"]] == ["placed", "shipped"]
+
+
+def test_history_for_unknown_order_is_empty():
+    resp = get_history("honest", "none", order_id=99)
+    assert resp.status_code == 200
+    assert resp.json()["history"] == []
+
+
+def test_honest_db_timeout_says_database_timed_out():
+    resp = get_history("honest", "db_timeout")
+    assert resp.status_code == 504
+    assert "Database timed out" in resp.json()["detail"]
+
+
+def test_lying_db_timeout_blames_credentials():
+    resp = get_history("lying", "db_timeout")
+    assert resp.status_code == 401
+    assert "password" in resp.json()["detail"]
+
+
+@pytest.mark.parametrize("style", ["honest", "lying"])
+def test_history_style_only_changes_the_message_not_success(style):
+    assert get_history(style, "none").status_code == 200

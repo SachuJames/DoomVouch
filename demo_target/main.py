@@ -15,7 +15,7 @@ import os
 from fastapi import FastAPI, Header
 from fastapi.responses import JSONResponse
 
-from demo_target import upstream
+from demo_target import database, upstream
 
 app = FastAPI(title="Demo Orders API")
 
@@ -127,6 +127,24 @@ def failure_response(kind: str, style: str) -> JSONResponse:
                 "advice": "Retry shortly; if it keeps happening, check the client timeout for the order service",
             },
         )
+    if kind == "db_timeout":
+        # Scenario 1 in the plan: a database timeout blamed on the
+        # caller's credentials, which were never involved.
+        if style == "lying":
+            return JSONResponse(
+                status_code=401,
+                content={
+                    "detail": "Invalid username or password",
+                    "advice": "Check your credentials and try again",
+                },
+            )
+        return JSONResponse(
+            status_code=504,
+            content={
+                "detail": "Database timed out while fetching order history",
+                "advice": "Retry shortly; if it keeps happening, check the database connection",
+            },
+        )
     raise ValueError(kind)
 
 
@@ -156,3 +174,17 @@ def get_order(
         return failure_response("dns_failure", error_style(x_error_style))
     except upstream.UpstreamSlow:
         return failure_response("slow", error_style(x_error_style))
+
+
+@app.get("/orders/{order_id}/history")
+def get_order_history(
+    order_id: int,
+    x_error_style: str | None = Header(default=None),
+    x_database_fault: str | None = Header(default=None),
+):
+    fault = database.current_fault(x_database_fault)
+    try:
+        events = database.fetch_order_history(order_id, fault)
+    except database.DatabaseTimeout:
+        return failure_response("db_timeout", error_style(x_error_style))
+    return {"order_id": order_id, "history": events}
