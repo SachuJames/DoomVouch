@@ -6,8 +6,8 @@ DoomVouch is a modular monolith. Five parts, each with one job, passing plain da
 
 | Part | Job | Today |
 |---|---|---|
-| Fault injection | Break the target in a known, repeatable way | Partly: the demo target accepts faults per request (`timeout`, `error`, `rate_limit`, `bad_credentials`, `dns_failure`, `slow`, plus `db_timeout` on the order-history endpoint, which reads from a small SQLite store). A runner that drives scenarios against an arbitrary API is not built yet. |
-| Evidence collection | Record the request, the response, and anything the app says about what went wrong | Not built. Today the responses are only seen in tests and by hand. |
+| Fault injection | Break the target in a known, repeatable way | Partly: the demo target accepts faults per request (`timeout`, `error`, `rate_limit`, `bad_credentials`, `dns_failure`, `slow`, plus `db_timeout` on the order-history endpoint, which reads from a small SQLite store). The scenario runner (`doomvouch/scenarios.py`) drives one of them, the upstream timeout, end to end. The other five are not wired into the runner yet, and there is no support for arbitrary APIs yet. |
+| Evidence collection | Record the request, the response, and anything the app says about what went wrong | First slice: each runner run appends one JSON line (`doomvouch/evidence.py`) with the scenario, the known fault, the request, and the raw response. Append-only, so later runs never rewrite earlier evidence. No database yet. |
 | Claim extraction | Pull the diagnosis and the suggested fix out of the error response, in a fixed schema | Not built. Planned behind a provider interface so the model can be swapped. |
 | Recovery verification | Replay the suggested fix in an isolated setup and see if it helps | Not built. |
 | Reporting | Store the run and issue the verdict with its evidence | Not built, apart from the report format fixed in the README. |

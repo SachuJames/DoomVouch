@@ -31,7 +31,7 @@ flowchart LR
     E --> F[Verdict, with the evidence<br/>kept alongside]
 ```
 
-Built today: the injection side and the demo target it runs against. Not built yet: claim extraction, the recovery replay, and the verdict step. Those land in that order, on top of the flow above. The five parts and what passes between them are written up in [docs/architecture.md](docs/architecture.md).
+Built today: the injection side, the demo target it runs against, and a scenario runner for one fault end to end (upstream timeout on `GET /orders/{id}`) that records the raw response and the known fault as append-only JSON lines. Not built yet: claim extraction, the recovery replay, and the verdict step, and the other five scenarios are not wired into the runner. Those land in that order, on top of the flow above. The five parts and what passes between them are written up in [docs/architecture.md](docs/architecture.md).
 
 ## Caught in a lie
 
@@ -50,7 +50,7 @@ content-type: application/json
 {"detail":"Invalid username or password","advice":"Check your credentials and try again"}
 ```
 
-The same request with `X-Error-Style: honest` returns a 504 and says the order service timed out. That gap between the two answers is exactly what DoomVouch will check once the scenario engine exists.
+The same request with `X-Error-Style: honest` returns a 504 and says the order service timed out. That gap between the two answers is what DoomVouch records. With the demo app running, `make scenario` runs this one case and appends the raw response, next to the fault that was actually injected, to `evidence.jsonl`.
 
 In lying mode the other faults are misreported too: a downstream 500 becomes `400 Your request payload is invalid`, and a rate limit turns into a 500 that tells you to retry immediately. In honest mode a rate limit is a 429 with the wait time attached, as it should be.
 
@@ -71,17 +71,18 @@ Each case closes as a short record: what was injected, what the app claimed, and
 | Claim | Authentication failed, check your credentials |
 | Verdict | **Misleading** — the failure was a timeout, credentials were never involved |
 
-The engine that fills this in automatically is not built yet. The format is fixed now so the scenario work has a target to aim at, and nothing in it depends on output the tool has not produced.
+The runner now records the injected fault and the raw response for this case. The claim and verdict rows are still filled in by hand here; extraction and verdicts are not built yet, and nothing in this table depends on output the tool has not produced.
 
 ## Status
 
 Early. What is here now:
 
 - a FastAPI skeleton with a health endpoint and environment-based config
-- `demo_target/`, the small orders API described above
-- Postgres and Redis in Docker Compose for local development
+- `demo_target/`, the small orders API described above, covering all six fault scenarios
+- a scenario runner for one fault (upstream timeout) that appends raw evidence to a JSON lines file
+- Postgres and Redis in Docker Compose for local development, not used by the runner yet
 
-The scenario engine, claim extraction, and verdict logic are not built yet. They are the next pieces, in that order roughly: get one fault running end to end against the demo target, then add extraction and verdicts on top of plumbing that already works.
+Claim extraction and verdict logic are not built yet, and the other five scenarios are not wired into the runner. Next is extraction and verdicts on top of the evidence the runner already records.
 
 ## Running locally
 
@@ -99,6 +100,7 @@ Run the two services in separate terminals:
 ```bash
 make run    # DoomVouch API on :8000
 make demo   # demo orders API on :8001
+make scenario   # one upstream-timeout run against the demo, evidence to evidence.jsonl
 ```
 
 Postgres and Redis, if you want them:
@@ -111,10 +113,10 @@ Copy `.env.example` to `.env` and adjust if your setup differs from the defaults
 
 ## Roadmap
 
-- One fault scenario end to end against the demo target, evidence stored, no model involved yet
+- One fault scenario end to end against the demo target, evidence stored, no model involved yet (done for the upstream timeout; evidence is append-only JSON lines for now)
 - Claim extraction with a structured schema, behind a provider interface so the model can be swapped
 - Recovery replay and the verdict rules, including the case where the claim is right but the advice is wrong
-- All six fault scenarios are now covered in the demo target; next is the scenario engine that drives them end to end
+- Wire the other five fault scenarios into the runner (all six are covered in the demo target)
 - An eval set built from the demo target with known expected verdicts, reported per scenario
 - A read-only dashboard for browsing runs and verdicts
 
