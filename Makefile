@@ -1,4 +1,4 @@
-.PHONY: run demo scenario test up down
+.PHONY: run demo scenario scenario-rust test test-rust up down
 
 run:
 	uvicorn doomvouch.main:app --reload --port 8000
@@ -9,8 +9,14 @@ demo:
 scenario:
 	python -m doomvouch.scenarios
 
+scenario-rust:
+	cargo run --quiet --manifest-path engine/Cargo.toml
+
 test:
 	python -m pytest
+
+test-rust:
+	cargo test --manifest-path engine/Cargo.toml
 
 up:
 	docker compose up -d

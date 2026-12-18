@@ -8,5 +8,6 @@ evidence.jsonl
 *.egg-info/
 dist/
 build/
+target/
 .idea/
 .vscode/
