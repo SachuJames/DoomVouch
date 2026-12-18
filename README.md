@@ -31,7 +31,7 @@ flowchart LR
     E --> F[Verdict, with the evidence<br/>kept alongside]
 ```
 
-Built today: the injection side, the demo target it runs against, and a scenario runner for one fault end to end (upstream timeout on `GET /orders/{id}`) that records the raw response and the known fault as append-only JSON lines. Not built yet: claim extraction, the recovery replay, and the verdict step, and the other five scenarios are not wired into the runner. Those land in that order, on top of the flow above. The five parts and what passes between them are written up in [docs/architecture.md](docs/architecture.md).
+Built today: the injection side, the demo target it runs against, and a scenario runner for one fault end to end (upstream timeout on `GET /orders/{id}`) that records the raw response and the known fault as append-only JSON lines. The engine is moving to Rust: `engine/` is a Rust crate that runs that same scenario and writes evidence in the same JSON shape, and new engine work lands there first. The Python runner is still present and does the same one scenario. Not built yet, in either language: claim extraction, the recovery replay, and the verdict step, and the other five scenarios are not wired into the runner. Those land in that order, on top of the flow above. The five parts and what passes between them are written up in [docs/architecture.md](docs/architecture.md).
 
 ## Caught in a lie
 
@@ -50,7 +50,7 @@ content-type: application/json
 {"detail":"Invalid username or password","advice":"Check your credentials and try again"}
 ```
 
-The same request with `X-Error-Style: honest` returns a 504 and says the order service timed out. That gap between the two answers is what DoomVouch records. With the demo app running, `make scenario` runs this one case and appends the raw response, next to the fault that was actually injected, to `evidence.jsonl`.
+The same request with `X-Error-Style: honest` returns a 504 and says the order service timed out. That gap between the two answers is what DoomVouch records. With the demo app running, `make scenario-rust` runs this one case from the Rust engine and appends the raw response, next to the fault that was actually injected, to `evidence.jsonl`. `make scenario` does the same from the Python runner.
 
 In lying mode the other faults are misreported too: a downstream 500 becomes `400 Your request payload is invalid`, and a rate limit turns into a 500 that tells you to retry immediately. In honest mode a rate limit is a 429 with the wait time attached, as it should be.
 
@@ -79,20 +79,22 @@ Early. What is here now:
 
 - a FastAPI skeleton with a health endpoint and environment-based config
 - `demo_target/`, the small orders API described above, covering all six fault scenarios
-- a scenario runner for one fault (upstream timeout) that appends raw evidence to a JSON lines file
+- `engine/`, the Rust crate that is becoming the engine: it runs the upstream-timeout scenario and appends raw evidence to a JSON lines file
+- the same one-fault scenario runner in Python, kept until the Rust side covers more than it does
 - Postgres and Redis in Docker Compose for local development, not used by the runner yet
 
 Claim extraction and verdict logic are not built yet, and the other five scenarios are not wired into the runner. Next is extraction and verdicts on top of the evidence the runner already records.
 
 ## Running locally
 
-You need Python 3.11+.
+You need Python 3.11+ for the demo target and the API skeleton, and a Rust toolchain for the engine in `engine/`.
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 make test
+make test-rust
 ```
 
 Run the two services in separate terminals:
@@ -100,7 +102,8 @@ Run the two services in separate terminals:
 ```bash
 make run    # DoomVouch API on :8000
 make demo   # demo orders API on :8001
-make scenario   # one upstream-timeout run against the demo, evidence to evidence.jsonl
+make scenario-rust   # one upstream-timeout run from the Rust engine, evidence to evidence.jsonl
+make scenario        # the same run from the Python runner
 ```
 
 Postgres and Redis, if you want them:
