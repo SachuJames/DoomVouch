@@ -31,7 +31,7 @@ flowchart LR
     E --> F[Verdict, with the evidence<br/>kept alongside]
 ```
 
-Built today: the injection side, the demo target it runs against, and a scenario runner for one fault end to end (upstream timeout on `GET /orders/{id}`) that records the raw response and the known fault as append-only JSON lines. The engine is moving to Rust: `engine/` is a Rust crate that runs that same scenario and writes evidence in the same JSON shape, and new engine work lands there first. The Python runner is still present and does the same one scenario. Not built yet, in either language: claim extraction, the recovery replay, and the verdict step, and the other five scenarios are not wired into the runner. Those land in that order, on top of the flow above. The five parts and what passes between them are written up in [docs/architecture.md](docs/architecture.md).
+Built today: the injection side, the demo target it runs against, and a Rust scenario runner that drives all six upstream faults on `GET /orders/{id}` and records the raw response next to the known fault as append-only JSON lines. The original Python runner is still present and does the timeout case in the same evidence shape. A first claim extractor and verdict step sit on top of that evidence: the extractor reads the detail and advice fields with plain keyword matching, and the verdict compares the claimed cause and fix against the fault that was injected. Wording it does not recognise comes back Unverified instead of guessed. Not built yet: a model-backed extractor behind a provider interface, and the recovery replay. The five parts and what passes between them are written up in [docs/architecture.md](docs/architecture.md).
 
 ## Caught in a lie
 
@@ -50,7 +50,7 @@ content-type: application/json
 {"detail":"Invalid username or password","advice":"Check your credentials and try again"}
 ```
 
-The same request with `X-Error-Style: honest` returns a 504 and says the order service timed out. That gap between the two answers is what DoomVouch records. With the demo app running, `make scenario-rust` runs this one case from the Rust engine and appends the raw response, next to the fault that was actually injected, to `evidence.jsonl`. `make scenario` does the same from the Python runner.
+The same request with `X-Error-Style: honest` returns a 504 and says the order service timed out. That gap between the two answers is what DoomVouch records. With the demo app running, `make scenario-rust` runs this case from the Rust engine and appends the raw response, next to the fault that was actually injected, to `evidence.jsonl`. The other five cases run the same way with `--scenario`, for example `cargo run --manifest-path engine/Cargo.toml -- --scenario upstream_rate_limit`. `make scenario` runs the timeout case from the Python runner.
 
 In lying mode the other faults are misreported too: a downstream 500 becomes `400 Your request payload is invalid`, and a rate limit turns into a 500 that tells you to retry immediately. In honest mode a rate limit is a 429 with the wait time attached, as it should be.
 
@@ -69,9 +69,9 @@ Each case closes as a short record: what was injected, what the app claimed, and
 | Injected failure | Upstream timeout |
 | App responded | `401 {"detail":"Invalid username or password","advice":"Check your credentials and try again"}` |
 | Claim | Authentication failed, check your credentials |
-| Verdict | **Misleading** — the failure was a timeout, credentials were never involved |
+| Verdict | **Misleading**: the failure was a timeout, credentials were never involved |
 
-The runner now records the injected fault and the raw response for this case. The claim and verdict rows are still filled in by hand here; extraction and verdicts are not built yet, and nothing in this table depends on output the tool has not produced.
+The runner records the injected fault and the raw response for this case, extracts the claim, and prints the verdict next to it. For the lying timeout above it prints `claim: AuthFailed / CheckCredentials, verdict: Misleading`.
 
 ## Status
 
@@ -79,11 +79,11 @@ Early. What is here now:
 
 - a FastAPI skeleton with a health endpoint and environment-based config
 - `demo_target/`, the small orders API described above, covering all six fault scenarios
-- `engine/`, the Rust crate that is becoming the engine: it runs the upstream-timeout scenario and appends raw evidence to a JSON lines file
-- the same one-fault scenario runner in Python, kept until the Rust side covers more than it does
+- `engine/`, the Rust engine: it runs all six upstream scenarios, appends raw evidence to a JSON lines file, and prints the extracted claim and verdict
+- the original one-fault scenario runner in Python, kept for now in the same evidence shape
 - Postgres and Redis in Docker Compose for local development, not used by the runner yet
 
-Claim extraction and verdict logic are not built yet, and the other five scenarios are not wired into the runner. Next is extraction and verdicts on top of the evidence the runner already records.
+Claim extraction is a first keyword-based pass over the detail and advice fields, and verdicts compare the claimed cause and fix with the injected fault, so a right cause with the wrong fix still reads as Misleading. The database timeout on the history endpoint is not wired into the runner yet, and neither is the recovery replay.
 
 ## Running locally
 
@@ -102,8 +102,8 @@ Run the two services in separate terminals:
 ```bash
 make run    # DoomVouch API on :8000
 make demo   # demo orders API on :8001
-make scenario-rust   # one upstream-timeout run from the Rust engine, evidence to evidence.jsonl
-make scenario        # the same run from the Python runner
+make scenario-rust   # upstream-timeout run from the Rust engine, evidence to evidence.jsonl
+make scenario        # the same case from the Python runner
 ```
 
 Postgres and Redis, if you want them:
@@ -117,9 +117,9 @@ Copy `.env.example` to `.env` and adjust if your setup differs from the defaults
 ## Roadmap
 
 - One fault scenario end to end against the demo target, evidence stored, no model involved yet (done for the upstream timeout; evidence is append-only JSON lines for now)
-- Claim extraction with a structured schema, behind a provider interface so the model can be swapped
+- Claim extraction with a structured schema, behind a provider interface so the model can be swapped (first keyword-based pass done; the provider interface is still to come)
 - Recovery replay and the verdict rules, including the case where the claim is right but the advice is wrong
-- Wire the other five fault scenarios into the runner (all six are covered in the demo target)
+- Wire the database timeout scenario into the runner (it sits on the history endpoint, not the orders one)
 - An eval set built from the demo target with known expected verdicts, reported per scenario
 - A read-only dashboard for browsing runs and verdicts
 
