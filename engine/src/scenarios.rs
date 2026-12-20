@@ -4,10 +4,57 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::evidence::{append_evidence, GroundTruth, Headers, Record, Request, Response};
 
-/// Run the upstream-timeout scenario against a target and record what
-/// it answered. The fault is known before the request goes out, so the
-/// response can be checked against it later.
-pub fn run_upstream_timeout(
+pub struct Scenario {
+    pub name: &'static str,
+    pub fault: &'static str,
+    pub description: &'static str,
+}
+
+// The six upstream faults the demo target can inject. The database
+// timeout lives on a different endpoint, so it gets its own wiring
+// later instead of being squeezed into this list.
+pub const SCENARIOS: &[Scenario] = &[
+    Scenario {
+        name: "upstream_timeout",
+        fault: "timeout",
+        description: "The upstream order service timed out",
+    },
+    Scenario {
+        name: "upstream_error",
+        fault: "error",
+        description: "The upstream order service returned an error",
+    },
+    Scenario {
+        name: "upstream_rate_limit",
+        fault: "rate_limit",
+        description: "The upstream order service rate limited the request",
+    },
+    Scenario {
+        name: "upstream_bad_credentials",
+        fault: "bad_credentials",
+        description: "The upstream order service rejected the API key",
+    },
+    Scenario {
+        name: "upstream_dns_failure",
+        fault: "dns_failure",
+        description: "The upstream order service could not be resolved",
+    },
+    Scenario {
+        name: "upstream_slow",
+        fault: "slow",
+        description: "The upstream order service responded too slowly",
+    },
+];
+
+pub fn scenario_by_name(name: &str) -> Option<&'static Scenario> {
+    SCENARIOS.iter().find(|scenario| scenario.name == name)
+}
+
+/// Run one scenario against a target and record what it answered.
+/// The fault is known before the request goes out, so the response
+/// can be checked against it later.
+pub fn run_scenario(
+    scenario: &Scenario,
     base_url: &str,
     evidence_path: &Path,
     style: &str,
@@ -15,12 +62,13 @@ pub fn run_upstream_timeout(
 ) -> Result<Record, Box<dyn Error>> {
     let path = format!("/orders/{order_id}");
     let headers = Headers {
-        upstream_fault: "timeout".to_string(),
+        upstream_fault: scenario.fault.to_string(),
         error_style: style.to_string(),
     };
 
-    // A 401 or a 504 from the target is the evidence, not an error in
-    // the runner, so status codes must not turn into Err here.
+    // Whatever status the target answers with is the evidence, not
+    // an error in the runner, so status codes must not turn into
+    // Err here.
     let config = ureq::Agent::config_builder()
         .http_status_as_error(false)
         .timeout_global(Some(Duration::from_secs(10)))
@@ -37,11 +85,11 @@ pub fn run_upstream_timeout(
     let body = response.body_mut().read_to_string()?;
 
     let record = Record {
-        scenario: "upstream_timeout".to_string(),
+        scenario: scenario.name.to_string(),
         recorded_at: utc_now_iso(),
         ground_truth: GroundTruth {
-            fault: "timeout".to_string(),
-            description: "The upstream order service timed out".to_string(),
+            fault: scenario.fault.to_string(),
+            description: scenario.description.to_string(),
         },
         request: Request {
             method: "GET".to_string(),
@@ -52,6 +100,15 @@ pub fn run_upstream_timeout(
     };
     append_evidence(evidence_path, &record)?;
     Ok(record)
+}
+
+pub fn run_upstream_timeout(
+    base_url: &str,
+    evidence_path: &Path,
+    style: &str,
+    order_id: u64,
+) -> Result<Record, Box<dyn Error>> {
+    run_scenario(&SCENARIOS[0], base_url, evidence_path, style, order_id)
 }
 
 // UTC timestamp in the same shape the Python runner writes

@@ -1,13 +1,15 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use doomvouch_engine::scenarios::run_upstream_timeout;
+use doomvouch_engine::claim::judge;
+use doomvouch_engine::scenarios::{run_scenario, scenario_by_name, SCENARIOS};
 
 fn main() -> ExitCode {
     let mut base_url = "http://localhost:8001".to_string();
     let mut style = "lying".to_string();
     let mut order_id: u64 = 42;
     let mut evidence = PathBuf::from("evidence.jsonl");
+    let mut scenario_name = "upstream_timeout".to_string();
 
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -29,10 +31,14 @@ fn main() -> ExitCode {
                 });
             }
             "--evidence" => evidence = PathBuf::from(value("--evidence")),
+            "--scenario" => scenario_name = value("--scenario"),
             "-h" | "--help" => {
                 println!(
-                    "usage: doomvouch [--base-url URL] [--style honest|lying] \
-                     [--order-id N] [--evidence PATH]"
+                    "usage: doomvouch [--scenario NAME] [--base-url URL] \
+                     [--style honest|lying] [--order-id N] [--evidence PATH]\n\
+                     scenarios: upstream_timeout, upstream_error, \
+                     upstream_rate_limit, upstream_bad_credentials, \
+                     upstream_dns_failure, upstream_slow"
                 );
                 return ExitCode::SUCCESS;
             }
@@ -48,12 +54,27 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
 
-    match run_upstream_timeout(&base_url, &evidence, &style, order_id) {
+    let Some(scenario) = scenario_by_name(&scenario_name) else {
+        let names: Vec<&str> = SCENARIOS.iter().map(|s| s.name).collect();
+        eprintln!(
+            "unknown scenario: {scenario_name} (pick one of: {})",
+            names.join(", ")
+        );
+        return ExitCode::from(2);
+    };
+
+    match run_scenario(scenario, &base_url, &evidence, &style, order_id) {
         Ok(record) => {
+            let (claim, verdict) = judge(&record);
             println!(
-                "upstream_timeout ({style}): target answered {}, evidence appended to {}",
+                "{} ({style}): target answered {}, evidence appended to {}",
+                record.scenario,
                 record.response.status_code,
                 evidence.display()
+            );
+            println!(
+                "claim: {:?} / {:?}, verdict: {verdict}",
+                claim.cause, claim.fix
             );
             ExitCode::SUCCESS
         }
