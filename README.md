@@ -31,7 +31,7 @@ flowchart LR
     E --> F[Verdict, with the evidence<br/>kept alongside]
 ```
 
-Built today: the injection side, the demo target it runs against, and a Rust scenario runner that drives all six upstream faults on `GET /orders/{id}` and records the raw response next to the known fault as append-only JSON lines. The original Python runner is still present and does the timeout case in the same evidence shape. A first claim extractor and verdict step sit on top of that evidence: the extractor reads the detail and advice fields with plain keyword matching, and the verdict compares the claimed cause and fix against the fault that was injected. Wording it does not recognise comes back Unverified instead of guessed. Not built yet: a model-backed extractor behind a provider interface, and the recovery replay. The five parts and what passes between them are written up in [docs/architecture.md](docs/architecture.md).
+Built today: the injection side, the demo target it runs against, and a Rust scenario runner that drives all six upstream faults on `GET /orders/{id}` and the database timeout on `GET /orders/{id}/history` and records the raw response next to the known fault as append-only JSON lines. The original Python runner is still present and does the timeout case in the same evidence shape. A first claim extractor and verdict step sit on top of that evidence: the extractor reads the detail and advice fields with plain keyword matching, and the verdict compares the claimed cause and fix against the fault that was injected. Wording it does not recognise comes back Unverified instead of guessed. Not built yet: a model-backed extractor behind a provider interface, and the recovery replay. The five parts and what passes between them are written up in [docs/architecture.md](docs/architecture.md).
 
 ## Caught in a lie
 
@@ -50,7 +50,7 @@ content-type: application/json
 {"detail":"Invalid username or password","advice":"Check your credentials and try again"}
 ```
 
-The same request with `X-Error-Style: honest` returns a 504 and says the order service timed out. That gap between the two answers is what DoomVouch records. With the demo app running, `make scenario-rust` runs this case from the Rust engine and appends the raw response, next to the fault that was actually injected, to `evidence.jsonl`. The other five cases run the same way with `--scenario`, for example `cargo run --manifest-path engine/Cargo.toml -- --scenario upstream_rate_limit`. `make scenario` runs the timeout case from the Python runner.
+The same request with `X-Error-Style: honest` returns a 504 and says the order service timed out. That gap between the two answers is what DoomVouch records. With the demo app running, `make scenario-rust` runs this case from the Rust engine and appends the raw response, next to the fault that was actually injected, to `evidence.jsonl`. The other cases run the same way with `--scenario`, for example `cargo run --manifest-path engine/Cargo.toml -- --scenario upstream_rate_limit`, and `--scenario database_timeout` runs the history endpoint case below. `make scenario` runs the timeout case from the Python runner.
 
 In lying mode the other faults are misreported too: a downstream 500 becomes `400 Your request payload is invalid`, and a rate limit turns into a 500 that tells you to retry immediately. In honest mode a rate limit is a 429 with the wait time attached, as it should be.
 
@@ -58,7 +58,7 @@ This app is a test fixture. The fault headers exist so tests can break it on pur
 
 Faults are `none`, `timeout`, `error`, `rate_limit`, `bad_credentials`, `dns_failure`, and `slow`. `DEMO_ERROR_STYLE` and `UPSTREAM_FAULT` set the defaults when the headers are absent.
 
-There is one more endpoint, `GET /orders/{id}/history`, which reads the order's history from a small SQLite store inside the demo app, a stand-in for a real database. It takes its own fault header, `X-Database-Fault: db_timeout` (`DATABASE_FAULT` sets the default). In lying mode a database timeout comes back as `401 Invalid username or password`; in honest mode it is a 504 that says the database timed out.
+There is one more endpoint, `GET /orders/{id}/history`, which reads the order's history from a small SQLite store inside the demo app, a stand-in for a real database. It takes its own fault header, `X-Database-Fault: db_timeout` (`DATABASE_FAULT` sets the default). In lying mode a database timeout comes back as `401 Invalid username or password`; in honest mode it is a 504 that says the database timed out. The runner records which fault header it sent, so the evidence line for this case carries `X-Database-Fault` instead of `X-Upstream-Fault`.
 
 ## What a report looks like
 
@@ -78,12 +78,12 @@ The runner records the injected fault and the raw response for this case, extrac
 Early. What is here now:
 
 - a FastAPI skeleton with a health endpoint and environment-based config
-- `demo_target/`, the small orders API described above, covering all six fault scenarios
-- `engine/`, the Rust engine: it runs all six upstream scenarios, appends raw evidence to a JSON lines file, and prints the extracted claim and verdict
+- `demo_target/`, the small orders API described above, covering all seven fault scenarios
+- `engine/`, the Rust engine: it runs all seven scenarios, appends raw evidence to a JSON lines file, and prints the extracted claim and verdict
 - the original one-fault scenario runner in Python, kept for now in the same evidence shape
 - Postgres and Redis in Docker Compose for local development, not used by the runner yet
 
-Claim extraction is a first keyword-based pass over the detail and advice fields, and verdicts compare the claimed cause and fix with the injected fault, so a right cause with the wrong fix still reads as Misleading. The database timeout on the history endpoint is not wired into the runner yet, and neither is the recovery replay.
+Claim extraction is a first keyword-based pass over the detail and advice fields, and verdicts compare the claimed cause and fix with the injected fault, so a right cause with the wrong fix still reads as Misleading. The recovery replay is not built yet.
 
 ## Running locally
 
@@ -119,7 +119,6 @@ Copy `.env.example` to `.env` and adjust if your setup differs from the defaults
 - One fault scenario end to end against the demo target, evidence stored, no model involved yet (done for the upstream timeout; evidence is append-only JSON lines for now)
 - Claim extraction with a structured schema, behind a provider interface so the model can be swapped (first keyword-based pass done; the provider interface is still to come)
 - Recovery replay and the verdict rules, including the case where the claim is right but the advice is wrong
-- Wire the database timeout scenario into the runner (it sits on the history endpoint, not the orders one)
 - An eval set built from the demo target with known expected verdicts, reported per scenario
 - A read-only dashboard for browsing runs and verdicts
 
