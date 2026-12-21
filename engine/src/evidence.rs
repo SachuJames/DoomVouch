@@ -30,8 +30,19 @@ pub struct Request {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Headers {
-    #[serde(rename = "X-Upstream-Fault")]
-    pub upstream_fault: String,
+    // Only the fault header the scenario actually sent is recorded.
+    #[serde(
+        rename = "X-Upstream-Fault",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub upstream_fault: Option<String>,
+    #[serde(
+        rename = "X-Database-Fault",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub database_fault: Option<String>,
     #[serde(rename = "X-Error-Style")]
     pub error_style: String,
 }

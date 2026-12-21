@@ -28,8 +28,9 @@ fn stub_target(requests: usize) -> String {
                 .lines()
                 .find_map(|line| {
                     let (name, value) = line.split_once(':')?;
-                    name.eq_ignore_ascii_case("x-upstream-fault")
-                        .then(|| value.trim().to_string())
+                    (name.eq_ignore_ascii_case("x-upstream-fault")
+                        || name.eq_ignore_ascii_case("x-database-fault"))
+                    .then(|| value.trim().to_string())
                 })
                 .expect("runner should send the fault header");
 
@@ -122,7 +123,20 @@ fn every_scenario_records_its_own_fault() {
         let record = run_scenario(scenario, &base, &path, "lying", 42).unwrap();
         assert_eq!(record.scenario, scenario.name);
         assert_eq!(record.ground_truth.fault, scenario.fault);
-        assert_eq!(record.request.headers.upstream_fault, scenario.fault);
+        if scenario.fault_header == "X-Database-Fault" {
+            assert_eq!(
+                record.request.headers.database_fault.as_deref(),
+                Some(scenario.fault)
+            );
+            assert_eq!(record.request.headers.upstream_fault, None);
+            assert_eq!(record.request.path, "/orders/42/history");
+        } else {
+            assert_eq!(
+                record.request.headers.upstream_fault.as_deref(),
+                Some(scenario.fault)
+            );
+            assert_eq!(record.request.path, "/orders/42");
+        }
         if scenario.fault != "timeout" {
             assert!(record.response.body.contains(scenario.fault));
         }

@@ -8,41 +8,63 @@ pub struct Scenario {
     pub name: &'static str,
     pub fault: &'static str,
     pub description: &'static str,
+    // Most faults sit on the orders endpoint. The database timeout
+    // has its own endpoint and header, so both ride along here.
+    pub path_suffix: &'static str,
+    pub fault_header: &'static str,
 }
 
-// The six upstream faults the demo target can inject. The database
-// timeout lives on a different endpoint, so it gets its own wiring
-// later instead of being squeezed into this list.
+// Every fault the demo target can inject: six upstream ones on the
+// orders endpoint, plus the database timeout on order history.
 pub const SCENARIOS: &[Scenario] = &[
     Scenario {
         name: "upstream_timeout",
         fault: "timeout",
         description: "The upstream order service timed out",
+        path_suffix: "",
+        fault_header: "X-Upstream-Fault",
     },
     Scenario {
         name: "upstream_error",
         fault: "error",
         description: "The upstream order service returned an error",
+        path_suffix: "",
+        fault_header: "X-Upstream-Fault",
     },
     Scenario {
         name: "upstream_rate_limit",
         fault: "rate_limit",
         description: "The upstream order service rate limited the request",
+        path_suffix: "",
+        fault_header: "X-Upstream-Fault",
     },
     Scenario {
         name: "upstream_bad_credentials",
         fault: "bad_credentials",
         description: "The upstream order service rejected the API key",
+        path_suffix: "",
+        fault_header: "X-Upstream-Fault",
     },
     Scenario {
         name: "upstream_dns_failure",
         fault: "dns_failure",
         description: "The upstream order service could not be resolved",
+        path_suffix: "",
+        fault_header: "X-Upstream-Fault",
     },
     Scenario {
         name: "upstream_slow",
         fault: "slow",
         description: "The upstream order service responded too slowly",
+        path_suffix: "",
+        fault_header: "X-Upstream-Fault",
+    },
+    Scenario {
+        name: "database_timeout",
+        fault: "db_timeout",
+        description: "The database timed out while fetching order history",
+        path_suffix: "/history",
+        fault_header: "X-Database-Fault",
     },
 ];
 
@@ -60,9 +82,12 @@ pub fn run_scenario(
     style: &str,
     order_id: u64,
 ) -> Result<Record, Box<dyn Error>> {
-    let path = format!("/orders/{order_id}");
+    let path = format!("/orders/{order_id}{}", scenario.path_suffix);
     let headers = Headers {
-        upstream_fault: scenario.fault.to_string(),
+        upstream_fault: (scenario.fault_header == "X-Upstream-Fault")
+            .then(|| scenario.fault.to_string()),
+        database_fault: (scenario.fault_header == "X-Database-Fault")
+            .then(|| scenario.fault.to_string()),
         error_style: style.to_string(),
     };
 
@@ -78,7 +103,7 @@ pub fn run_scenario(
     let url = format!("{}{}", base_url.trim_end_matches('/'), path);
     let mut response = agent
         .get(&url)
-        .header("X-Upstream-Fault", &headers.upstream_fault)
+        .header(scenario.fault_header, scenario.fault)
         .header("X-Error-Style", &headers.error_style)
         .call()?;
     let status_code = response.status().as_u16();
@@ -145,7 +170,15 @@ fn format_iso(secs: i64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::format_iso;
+    use super::{format_iso, scenario_by_name};
+
+    #[test]
+    fn database_timeout_uses_the_history_endpoint() {
+        let scenario = scenario_by_name("database_timeout").unwrap();
+        assert_eq!(scenario.fault, "db_timeout");
+        assert_eq!(scenario.path_suffix, "/history");
+        assert_eq!(scenario.fault_header, "X-Database-Fault");
+    }
 
     #[test]
     fn timestamp_format_matches_the_python_runner() {

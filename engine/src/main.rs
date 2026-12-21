@@ -38,7 +38,8 @@ fn main() -> ExitCode {
                      [--style honest|lying] [--order-id N] [--evidence PATH]\n\
                      scenarios: upstream_timeout, upstream_error, \
                      upstream_rate_limit, upstream_bad_credentials, \
-                     upstream_dns_failure, upstream_slow"
+                     upstream_dns_failure, upstream_slow, \
+                     database_timeout"
                 );
                 return ExitCode::SUCCESS;
             }
