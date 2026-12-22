@@ -4,4 +4,5 @@
 
 pub mod claim;
 pub mod evidence;
+pub mod provider;
 pub mod scenarios;

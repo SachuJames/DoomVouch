@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use doomvouch_engine::claim::judge;
+use doomvouch_engine::provider::{judge_with, KeywordExtractor};
 use doomvouch_engine::scenarios::{run_scenario, scenario_by_name, SCENARIOS};
 
 fn main() -> ExitCode {
@@ -10,6 +10,7 @@ fn main() -> ExitCode {
     let mut order_id: u64 = 42;
     let mut evidence = PathBuf::from("evidence.jsonl");
     let mut scenario_name = "upstream_timeout".to_string();
+    let mut extractor_name = "keyword".to_string();
 
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -32,10 +33,12 @@ fn main() -> ExitCode {
             }
             "--evidence" => evidence = PathBuf::from(value("--evidence")),
             "--scenario" => scenario_name = value("--scenario"),
+            "--extractor" => extractor_name = value("--extractor"),
             "-h" | "--help" => {
                 println!(
                     "usage: doomvouch [--scenario NAME] [--base-url URL] \
-                     [--style honest|lying] [--order-id N] [--evidence PATH]\n\
+                     [--style honest|lying] [--order-id N] [--evidence PATH] \
+                     [--extractor keyword]\n\
                      scenarios: upstream_timeout, upstream_error, \
                      upstream_rate_limit, upstream_bad_credentials, \
                      upstream_dns_failure, upstream_slow, \
@@ -48,6 +51,13 @@ fn main() -> ExitCode {
                 return ExitCode::from(2);
             }
         }
+    }
+
+    if extractor_name != "keyword" {
+        // The model extractor exists behind the provider trait, but
+        // no backend is wired up yet, so say that instead of faking it.
+        eprintln!("--extractor {extractor_name} is not available yet, only keyword");
+        return ExitCode::from(2);
     }
 
     if style != "honest" && style != "lying" {
@@ -66,7 +76,8 @@ fn main() -> ExitCode {
 
     match run_scenario(scenario, &base_url, &evidence, &style, order_id) {
         Ok(record) => {
-            let (claim, verdict) = judge(&record);
+            let (claim, verdict) =
+                judge_with(&KeywordExtractor, &record).expect("keyword extraction does not fail");
             println!(
                 "{} ({style}): target answered {}, evidence appended to {}",
                 record.scenario,

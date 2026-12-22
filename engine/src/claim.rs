@@ -5,8 +5,7 @@ use crate::evidence::Record;
 // First pass at extraction is plain keyword matching over the detail
 // and advice fields. It only recognises wording it has seen, and
 // anything else comes back Unknown, which lands as Unverified rather
-// than a guess. A model-backed extractor can sit behind the same
-// Claim shape later.
+// than a guess. provider.rs puts this and a model behind one trait.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cause {
     Timeout,
@@ -77,7 +76,7 @@ pub fn extract_claim(body: &str) -> Claim {
 
 // The demo target answers with detail/advice JSON. Other shapes keep
 // the whole body as the detail so nothing is silently dropped.
-fn fields(body: &str) -> (String, String) {
+pub(crate) fn fields(body: &str) -> (String, String) {
     if let Ok(value) = serde_json::from_str::<serde_json::Value>(body) {
         let detail = value
             .get("detail")
