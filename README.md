@@ -31,7 +31,7 @@ flowchart LR
     E --> F[Verdict, with the evidence<br/>kept alongside]
 ```
 
-Built today: the injection side, the demo target it runs against, and a Rust scenario runner that drives all six upstream faults on `GET /orders/{id}` and the database timeout on `GET /orders/{id}/history` and records the raw response next to the known fault as append-only JSON lines. The original Python runner is still present and does the timeout case in the same evidence shape. A first claim extractor and verdict step sit on top of that evidence: the extractor reads the detail and advice fields with plain keyword matching, and the verdict compares the claimed cause and fix against the fault that was injected. Wording it does not recognise comes back Unverified instead of guessed. Not built yet: a model-backed extractor behind a provider interface, and the recovery replay. The five parts and what passes between them are written up in [docs/architecture.md](docs/architecture.md).
+Built today: the injection side, the demo target it runs against, and a Rust scenario runner that drives all six upstream faults on `GET /orders/{id}` and the database timeout on `GET /orders/{id}/history` and records the raw response next to the known fault as append-only JSON lines. The original Python runner is still present and does the timeout case in the same evidence shape. A first claim extractor and verdict step sit on top of that evidence: the extractor reads the detail and advice fields with plain keyword matching, and the verdict compares the claimed cause and fix against the fault that was injected. Wording it does not recognise comes back Unverified instead of guessed. Extraction sits behind a provider interface in the engine, so a model can take over that one step later; no model backend is wired up yet, and the keyword pass is the only extractor the runner offers (`--extractor keyword`, the default). An extractor only ever sees the response, never the fault that was injected. Not built yet: a real model backend, and the recovery replay. The five parts and what passes between them are written up in [docs/architecture.md](docs/architecture.md).
 
 ## Caught in a lie
 
@@ -83,7 +83,7 @@ Early. What is here now:
 - the original one-fault scenario runner in Python, kept for now in the same evidence shape
 - Postgres and Redis in Docker Compose for local development, not used by the runner yet
 
-Claim extraction is a first keyword-based pass over the detail and advice fields, and verdicts compare the claimed cause and fix with the injected fault, so a right cause with the wrong fix still reads as Misleading. The recovery replay is not built yet.
+Claim extraction is a first keyword-based pass over the detail and advice fields, behind a provider interface (`engine/src/provider.rs`) that a model backend can implement later. A model reply outside the cause and fix schema reads as Unknown rather than being trusted, and a reply that is not JSON is an error, not a claim. Verdicts compare the claimed cause and fix with the injected fault, so a right cause with the wrong fix still reads as Misleading. No model backend is wired up yet, and the recovery replay is not built.
 
 ## Running locally
 
@@ -117,7 +117,7 @@ Copy `.env.example` to `.env` and adjust if your setup differs from the defaults
 ## Roadmap
 
 - One fault scenario end to end against the demo target, evidence stored, no model involved yet (done for the upstream timeout; evidence is append-only JSON lines for now)
-- Claim extraction with a structured schema, behind a provider interface so the model can be swapped (first keyword-based pass done; the provider interface is still to come)
+- Claim extraction with a structured schema, behind a provider interface so the model can be swapped (keyword pass and the interface done; a real model backend is still to come)
 - Recovery replay and the verdict rules, including the case where the claim is right but the advice is wrong
 - An eval set built from the demo target with known expected verdicts, reported per scenario
 - A read-only dashboard for browsing runs and verdicts

@@ -8,7 +8,7 @@ DoomVouch is a modular monolith. Five parts, each with one job, passing plain da
 |---|---|---|
 | Fault injection | Break the target in a known, repeatable way | Partly: the demo target accepts faults per request (`timeout`, `error`, `rate_limit`, `bad_credentials`, `dns_failure`, `slow`, plus `db_timeout` on the order-history endpoint, which reads from a small SQLite store). The Rust runner drives all six upstream faults and the database timeout end to end. The original Python runner (`doomvouch/scenarios.py`) still does the timeout case. There is no support for arbitrary APIs yet. |
 | Evidence collection | Record the request, the response, and anything the app says about what went wrong | First slice: each runner run appends one JSON line with the scenario, the known fault, the request, and the raw response. Append-only, so later runs never rewrite earlier evidence. Both runners write the same JSON shape, so an evidence file stays readable whichever one produced a line. No database yet. |
-| Claim extraction | Pull the diagnosis and the suggested fix out of the error response, in a fixed schema | First pass in the Rust engine: keyword matching over the detail and advice fields into a cause and a fix. Unrecognised wording is Unknown, which verdicts treat as Unverified. A model-backed extractor behind a provider interface is still planned. |
+| Claim extraction | Pull the diagnosis and the suggested fix out of the error response, in a fixed schema | Keyword matching over the detail and advice fields into a cause and a fix, behind a provider interface (`engine/src/provider.rs`). Unrecognised wording is Unknown, which verdicts treat as Unverified. A model extractor exists behind the same interface, with a strict JSON schema for its reply, but no model backend is wired up yet, so the runner only offers the keyword pass. |
 | Recovery verification | Replay the suggested fix in an isolated setup and see if it helps | Not built. |
 | Reporting | Store the run and issue the verdict with its evidence | Partly: the runner prints the claim and verdict for each run. Stored reports are not built yet, apart from the format fixed in the README. |
 
@@ -26,6 +26,6 @@ One scenario run, start to finish:
 
 ## Decisions worth noting
 
-- The injected failure is known in advance, so verdicts compare a claim against a fact, not against another opinion. The model's only job is extraction; it does not decide verdicts.
+- The injected failure is known in advance, so verdicts compare a claim against a fact, not against another opinion. The model's only job is extraction; it does not decide verdicts. The extractor never sees the injected fault, only the response, so it cannot lean on the answer.
 - Evidence is stored before anything interprets it. If extraction improves later, old runs can be re-checked against the same responses.
 - Fault injection only ever runs against targets set up for testing, like the demo app in this repo. There is no mode for pointing it at a system somebody depends on.
