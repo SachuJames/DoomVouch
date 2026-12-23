@@ -1,7 +1,9 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use doomvouch_engine::provider::{judge_with, KeywordExtractor};
+use doomvouch_engine::provider::{
+    judge_with, ClaimExtractor, HttpModelProvider, KeywordExtractor, ModelExtractor,
+};
 use doomvouch_engine::scenarios::{run_scenario, scenario_by_name, SCENARIOS};
 
 fn main() -> ExitCode {
@@ -38,7 +40,7 @@ fn main() -> ExitCode {
                 println!(
                     "usage: doomvouch [--scenario NAME] [--base-url URL] \
                      [--style honest|lying] [--order-id N] [--evidence PATH] \
-                     [--extractor keyword]\n\
+                     [--extractor keyword|model]\n\
                      scenarios: upstream_timeout, upstream_error, \
                      upstream_rate_limit, upstream_bad_credentials, \
                      upstream_dns_failure, upstream_slow, \
@@ -53,12 +55,23 @@ fn main() -> ExitCode {
         }
     }
 
-    if extractor_name != "keyword" {
-        // The model extractor exists behind the provider trait, but
-        // no backend is wired up yet, so say that instead of faking it.
-        eprintln!("--extractor {extractor_name} is not available yet, only keyword");
-        return ExitCode::from(2);
-    }
+    // Build the extractor before running anything, so a missing
+    // model name or key fails here instead of after the evidence
+    // line is already written.
+    let extractor: Box<dyn ClaimExtractor> = match extractor_name.as_str() {
+        "keyword" => Box::new(KeywordExtractor),
+        "model" => match HttpModelProvider::from_env() {
+            Ok(provider) => Box::new(ModelExtractor::new(provider)),
+            Err(err) => {
+                eprintln!("{err}");
+                return ExitCode::from(2);
+            }
+        },
+        other => {
+            eprintln!("--extractor must be keyword or model, got {other}");
+            return ExitCode::from(2);
+        }
+    };
 
     if style != "honest" && style != "lying" {
         eprintln!("--style must be honest or lying, got {style}");
@@ -76,19 +89,28 @@ fn main() -> ExitCode {
 
     match run_scenario(scenario, &base_url, &evidence, &style, order_id) {
         Ok(record) => {
-            let (claim, verdict) =
-                judge_with(&KeywordExtractor, &record).expect("keyword extraction does not fail");
             println!(
                 "{} ({style}): target answered {}, evidence appended to {}",
                 record.scenario,
                 record.response.status_code,
                 evidence.display()
             );
-            println!(
-                "claim: {:?} / {:?}, verdict: {verdict}",
-                claim.cause, claim.fix
-            );
-            ExitCode::SUCCESS
+            match judge_with(extractor.as_ref(), &record) {
+                Ok((claim, verdict)) => {
+                    println!(
+                        "claim: {:?} / {:?}, verdict: {verdict}",
+                        claim.cause, claim.fix
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    // The evidence line stands, it was recorded
+                    // before extraction ran. Only the verdict is
+                    // missing, and rerunning would duplicate it.
+                    eprintln!("extraction failed, no verdict for this run: {err}");
+                    ExitCode::FAILURE
+                }
+            }
         }
         Err(err) => {
             eprintln!("scenario failed: {err}");

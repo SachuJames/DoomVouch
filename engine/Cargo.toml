@@ -12,5 +12,6 @@ path = "src/main.rs"
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-# Blocking client, no TLS: targets are local test setups over plain HTTP.
-ureq = { version = "3", default-features = false }
+# Blocking client. Targets are local test setups over plain HTTP,
+# the model endpoint is usually HTTPS, so rustls stays on.
+ureq = { version = "3", default-features = false, features = ["rustls"] }
