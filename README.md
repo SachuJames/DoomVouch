@@ -31,7 +31,7 @@ flowchart LR
     E --> F[Verdict, with the evidence<br/>kept alongside]
 ```
 
-Built today: the injection side, the demo target it runs against, and a Rust scenario runner that drives all six upstream faults on `GET /orders/{id}` and the database timeout on `GET /orders/{id}/history` and records the raw response next to the known fault as append-only JSON lines. The original Python runner is still present and does the timeout case in the same evidence shape. A first claim extractor and verdict step sit on top of that evidence: the extractor reads the detail and advice fields with plain keyword matching, and the verdict compares the claimed cause and fix against the fault that was injected. Wording it does not recognise comes back Unverified instead of guessed. Extraction sits behind a provider interface in the engine. The keyword pass is the default (`--extractor keyword`); `--extractor model` sends the same detail and advice to a chat-completions shaped model endpoint and reads the claim back in the same schema. An extractor only ever sees the response, never the fault that was injected. Not built yet: the recovery replay. The five parts and what passes between them are written up in [docs/architecture.md](docs/architecture.md).
+Built today: the injection side, the demo target it runs against, and a Rust scenario runner that drives all six upstream faults on `GET /orders/{id}` and the database timeout on `GET /orders/{id}/history` and records the raw response next to the known fault as append-only JSON lines. The original Python runner is still present and does the timeout case in the same evidence shape. A first claim extractor and verdict step sit on top of that evidence: the extractor reads the detail and advice fields with plain keyword matching, and the verdict compares the claimed cause and fix against the fault that was injected. Wording it does not recognise comes back Unverified instead of guessed. Extraction sits behind a provider interface in the engine. The keyword pass is the default (`--extractor keyword`); `--extractor model` sends the same detail and advice to a chat-completions shaped model endpoint and reads the claim back in the same schema. An extractor only ever sees the response, never the fault that was injected. After the verdict, the runner replays the suggested fix against the demo target with the fault still injected, but only when the fix is one a caller can act on: checking credentials, fixing a payload, asking for a different resource, checking the network, or retrying at once. Advice that needs an operator, like rotating a key, checking DNS or the database, waiting, or retrying later, is reported as not replayable here instead of guessed at. The claim, the verdict, and the replay result are stored on the same evidence line as the raw response. The replay does not change the verdict yet. There is also an eval run (`--eval`) that puts all seven scenarios to the demo target in both styles, honest and lying, and checks each verdict against the answer it should get, reported per scenario. Eval runs write no evidence; they are a check on the extractor, and they work with either extractor, so a model can be scored against the same fourteen cases as the keyword pass. The five parts and what passes between them are written up in [docs/architecture.md](docs/architecture.md).
 
 ## Caught in a lie
 
@@ -71,7 +71,7 @@ Each case closes as a short record: what was injected, what the app claimed, and
 | Claim | Authentication failed, check your credentials |
 | Verdict | **Misleading**: the failure was a timeout, credentials were never involved |
 
-The runner records the injected fault and the raw response for this case, extracts the claim, and prints the verdict next to it. For the lying timeout above it prints `claim: AuthFailed / CheckCredentials, verdict: Misleading`.
+The runner records the injected fault and the raw response for this case, extracts the claim, and prints the verdict next to it. For the lying timeout above it prints `claim: AuthFailed / CheckCredentials, verdict: Misleading`, then replays the credential advice with the timeout still injected, prints that it did not help, and stores that result on the evidence line.
 
 ## Status
 
@@ -83,7 +83,7 @@ Early. What is here now:
 - the original one-fault scenario runner in Python, kept for now in the same evidence shape
 - Postgres and Redis in Docker Compose for local development, not used by the runner yet
 
-Claim extraction runs over the detail and advice fields, behind a provider interface (`engine/src/provider.rs`). The default extractor is a keyword pass; `--extractor model` uses an HTTP model backend instead. A model reply outside the cause and fix schema reads as Unknown rather than being trusted, and a reply that is not JSON is an error, not a claim. Verdicts compare the claimed cause and fix with the injected fault, so a right cause with the wrong fix still reads as Misleading. The recovery replay is not built yet.
+Claim extraction runs over the detail and advice fields, behind a provider interface (`engine/src/provider.rs`). The default extractor is a keyword pass; `--extractor model` uses an HTTP model backend instead. A model reply outside the cause and fix schema reads as Unknown rather than being trusted, and a reply that is not JSON is an error, not a claim. Verdicts compare the claimed cause and fix with the injected fault, so a right cause with the wrong fix still reads as Misleading. Recovery replay covers caller-side fixes against the demo target, with the fault still injected; operator-side fixes come back as not replayable here. Each run appends one evidence line carrying the raw response, the claim, the verdict, and the replay result; older lines without those fields still read back.
 
 ## Running locally
 
@@ -104,6 +104,7 @@ make run    # DoomVouch API on :8000
 make demo   # demo orders API on :8001
 make scenario-rust   # upstream-timeout run from the Rust engine, evidence to evidence.jsonl
 make scenario        # the same case from the Python runner
+make eval            # all seven scenarios, honest and lying, verdicts checked
 ```
 
 Postgres and Redis, if you want them:
@@ -128,8 +129,8 @@ DOOMVOUCH_MODEL=llama3.1 DOOMVOUCH_MODEL_ENDPOINT=http://localhost:11434/v1/chat
 
 - One fault scenario end to end against the demo target, evidence stored, no model involved yet (done for the upstream timeout; evidence is append-only JSON lines for now)
 - Claim extraction with a structured schema, behind a provider interface so the model can be swapped (keyword pass, the interface, and an HTTP model backend done)
-- Recovery replay and the verdict rules, including the case where the claim is right but the advice is wrong
-- An eval set built from the demo target with known expected verdicts, reported per scenario
+- Recovery replay and the verdict rules, including the case where the claim is right but the advice is wrong (caller-side fixes replay against the demo target and the result is stored with the evidence; operator-side fixes and folding the replay into the verdict are still to come)
+- An eval set built from the demo target with known expected verdicts, reported per scenario (done: all seven scenarios in honest and lying styles, fourteen cases, `--eval` or `make eval` with the demo target running)
 - A read-only dashboard for browsing runs and verdicts
 
 ## License
