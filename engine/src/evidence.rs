@@ -13,6 +13,30 @@ pub struct Record {
     pub ground_truth: GroundTruth,
     pub request: Request,
     pub response: Response,
+    // Filled in once the claim has been judged and the fix replayed.
+    // Older lines, and runs where extraction failed, simply leave
+    // these out, so old evidence files still read back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claim: Option<StoredClaim>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verdict: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovery: Option<StoredRecovery>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StoredClaim {
+    pub cause: String,
+    pub fix: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StoredRecovery {
+    pub fix: String,
+    pub outcome: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status_code: Option<u16>,
+    pub note: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -75,4 +99,54 @@ pub fn read_evidence(path: &Path) -> io::Result<Vec<Record>> {
         .filter(|line| !line.trim().is_empty())
         .map(|line| serde_json::from_str(line).map_err(io::Error::other))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{read_evidence, StoredClaim, StoredRecovery};
+
+    fn temp_path(name: &str) -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "doomvouch-evidence-{name}-{}.jsonl",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        path
+    }
+
+    #[test]
+    fn old_lines_without_a_verdict_still_read() {
+        let path = temp_path("old");
+        std::fs::write(&path, "{\"scenario\":\"upstream_timeout\",\"recorded_at\":\"2026-12-18T00:00:00+00:00\",\"ground_truth\":{\"fault\":\"timeout\",\"description\":\"\"},\"request\":{\"method\":\"GET\",\"path\":\"/orders/42\",\"headers\":{\"X-Upstream-Fault\":\"timeout\",\"X-Error-Style\":\"lying\"}},\"response\":{\"status_code\":401,\"body\":\"{}\"}}\n").unwrap();
+        let saved = read_evidence(&path).unwrap();
+        assert_eq!(saved.len(), 1);
+        assert!(saved[0].claim.is_none());
+        assert!(saved[0].verdict.is_none());
+        assert!(saved[0].recovery.is_none());
+    }
+
+    #[test]
+    fn a_judged_run_keeps_its_recovery() {
+        let path = temp_path("judged");
+        let line = serde_json::json!({
+            "scenario": "upstream_timeout",
+            "recorded_at": "2026-12-24T00:00:00+00:00",
+            "ground_truth": {"fault": "timeout", "description": ""},
+            "request": {"method": "GET", "path": "/orders/42",
+                        "headers": {"X-Upstream-Fault": "timeout", "X-Error-Style": "lying"}},
+            "response": {"status_code": 401, "body": "{}"},
+            "claim": {"cause": "AuthFailed", "fix": "CheckCredentials"},
+            "verdict": "Misleading",
+            "recovery": {"fix": "CheckCredentials", "outcome": "did not help",
+                         "status_code": 401, "note": "resent the same request"}
+        });
+        std::fs::write(&path, format!("{line}\n")).unwrap();
+        let saved = read_evidence(&path).unwrap();
+        let claim: &StoredClaim = saved[0].claim.as_ref().unwrap();
+        assert_eq!(claim.cause, "AuthFailed");
+        assert_eq!(saved[0].verdict.as_deref(), Some("Misleading"));
+        let recovery: &StoredRecovery = saved[0].recovery.as_ref().unwrap();
+        assert_eq!(recovery.outcome, "did not help");
+        assert_eq!(recovery.status_code, Some(401));
+    }
 }

@@ -304,6 +304,9 @@ mod tests {
                 status_code: 401,
                 body: body.to_string(),
             },
+            claim: None,
+            verdict: None,
+            recovery: None,
         }
     }
 

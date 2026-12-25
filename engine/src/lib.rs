@@ -3,6 +3,8 @@
 //! this records.
 
 pub mod claim;
+pub mod eval;
 pub mod evidence;
 pub mod provider;
+pub mod recovery;
 pub mod scenarios;

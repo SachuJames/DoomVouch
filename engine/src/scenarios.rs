@@ -72,13 +72,25 @@ pub fn scenario_by_name(name: &str) -> Option<&'static Scenario> {
     SCENARIOS.iter().find(|scenario| scenario.name == name)
 }
 
-/// Run one scenario against a target and record what it answered.
-/// The fault is known before the request goes out, so the response
-/// can be checked against it later.
 pub fn run_scenario(
     scenario: &Scenario,
     base_url: &str,
     evidence_path: &Path,
+    style: &str,
+    order_id: u64,
+) -> Result<Record, Box<dyn Error>> {
+    let record = collect_scenario(scenario, base_url, style, order_id)?;
+    append_evidence(evidence_path, &record)?;
+    Ok(record)
+}
+
+/// Run one scenario against a target and return what it answered,
+/// without writing anything yet. The caller judges the claim and
+/// replays the fix first, then appends one complete line, so the
+/// evidence file never needs a line rewritten after the fact.
+pub fn collect_scenario(
+    scenario: &Scenario,
+    base_url: &str,
     style: &str,
     order_id: u64,
 ) -> Result<Record, Box<dyn Error>> {
@@ -122,8 +134,10 @@ pub fn run_scenario(
             headers,
         },
         response: Response { status_code, body },
+        claim: None,
+        verdict: None,
+        recovery: None,
     };
-    append_evidence(evidence_path, &record)?;
     Ok(record)
 }
 
