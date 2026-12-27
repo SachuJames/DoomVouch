@@ -82,6 +82,7 @@ Early. What is here now:
 - `engine/`, the Rust engine: it runs all seven scenarios, appends raw evidence to a JSON lines file, and prints the extracted claim and verdict
 - the original one-fault scenario runner in Python, kept for now in the same evidence shape
 - Postgres and Redis in Docker Compose for local development, not used by the runner yet
+- a CI workflow (`.github/workflows/ci.yml`) that runs the Rust tests, the Python tests, and the fourteen-case eval against the demo target on every push and pull request; its first run happens on the next push, so there is no status badge yet
 
 Claim extraction runs over the detail and advice fields, behind a provider interface (`engine/src/provider.rs`). The default extractor is a keyword pass; `--extractor model` uses an HTTP model backend instead. A model reply outside the cause and fix schema reads as Unknown rather than being trusted, and a reply that is not JSON is an error, not a claim. Verdicts compare the claimed cause and fix with the injected fault, so a right cause with the wrong fix still reads as Misleading. Recovery replay covers caller-side fixes against the demo target, with the fault still injected; operator-side fixes come back as not replayable here. Each run appends one evidence line carrying the raw response, the claim, the verdict, and the replay result; older lines without those fields still read back.
 
