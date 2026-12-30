@@ -2,6 +2,8 @@
 
 # DoomVouch
 
+[![CI](https://github.com/SachuJames/DoomVouch/actions/workflows/ci.yml/badge.svg)](https://github.com/SachuJames/DoomVouch/actions/workflows/ci.yml)
+
 **Every error is judged.**
 
 DoomVouch checks whether an API's error messages are telling the truth. It injects a known failure (a database timeout, an upstream timeout, a rate limit, a downstream 500), records what the app claims went wrong and what fix it suggests, then replays that fix in an isolated setup to see if it actually helps. The request, the response, and the recovery attempt are kept as evidence, and each case is closed with a verdict.
@@ -31,7 +33,7 @@ flowchart LR
     E --> F[Verdict, with the evidence<br/>kept alongside]
 ```
 
-Built today: the injection side, the demo target it runs against, and a Rust scenario runner that drives all six upstream faults on `GET /orders/{id}` and the database timeout on `GET /orders/{id}/history` and records the raw response next to the known fault as append-only JSON lines. The original Python runner is still present and does the timeout case in the same evidence shape. A first claim extractor and verdict step sit on top of that evidence: the extractor reads the detail and advice fields with plain keyword matching, and the verdict compares the claimed cause and fix against the fault that was injected. Wording it does not recognise comes back Unverified instead of guessed. Extraction sits behind a provider interface in the engine. The keyword pass is the default (`--extractor keyword`); `--extractor model` sends the same detail and advice to a chat-completions shaped model endpoint and reads the claim back in the same schema. An extractor only ever sees the response, never the fault that was injected. After the verdict, the runner replays the suggested fix against the demo target with the fault still injected, but only when the fix is one a caller can act on: checking credentials, fixing a payload, asking for a different resource, checking the network, or retrying at once. Advice that needs an operator, like rotating a key, checking DNS or the database, waiting, or retrying later, is reported as not replayable here instead of guessed at. The claim, the verdict, and the replay result are stored on the same evidence line as the raw response. The replay does not change the verdict yet. There is also an eval run (`--eval`) that puts all seven scenarios to the demo target in both styles, honest and lying, and checks each verdict against the answer it should get, reported per scenario. Eval runs write no evidence; they are a check on the extractor, and they work with either extractor, so a model can be scored against the same fourteen cases as the keyword pass. The five parts and what passes between them are written up in [docs/architecture.md](docs/architecture.md).
+Built today: the injection side, the demo target it runs against, and a Rust scenario runner that drives all six upstream faults on `GET /orders/{id}` and the database timeout on `GET /orders/{id}/history` and records the raw response next to the known fault as append-only JSON lines. A first claim extractor and verdict step sit on top of that evidence: the extractor reads the detail and advice fields with plain keyword matching, and the verdict compares the claimed cause and fix against the fault that was injected. Wording it does not recognise comes back Unverified instead of guessed. Extraction sits behind a provider interface in the engine. The keyword pass is the default (`--extractor keyword`); `--extractor model` sends the same detail and advice to a chat-completions shaped model endpoint and reads the claim back in the same schema. An extractor only ever sees the response, never the fault that was injected. After the verdict, the runner replays the suggested fix against the demo target with the fault still injected, but only when the fix is one a caller can act on: checking credentials, fixing a payload, asking for a different resource, checking the network, or retrying at once. Advice that needs an operator, like rotating a key, checking DNS or the database, waiting, or retrying later, is reported as not replayable here instead of guessed at. The claim, the verdict, and the replay result are stored on the same evidence line as the raw response. The replay does not change the verdict yet. There is also an eval run (`--eval`) that puts all seven scenarios to the demo target in both styles, honest and lying, and checks each verdict against the answer it should get, reported per scenario. Eval runs write no evidence; they are a check on the extractor, and they work with either extractor, so a model can be scored against the same fourteen cases as the keyword pass. The five parts and what passes between them are written up in [docs/architecture.md](docs/architecture.md).
 
 ## Caught in a lie
 
@@ -50,7 +52,7 @@ content-type: application/json
 {"detail":"Invalid username or password","advice":"Check your credentials and try again"}
 ```
 
-The same request with `X-Error-Style: honest` returns a 504 and says the order service timed out. That gap between the two answers is what DoomVouch records. With the demo app running, `make scenario-rust` runs this case from the Rust engine and appends the raw response, next to the fault that was actually injected, to `evidence.jsonl`. The other cases run the same way with `--scenario`, for example `cargo run --manifest-path engine/Cargo.toml -- --scenario upstream_rate_limit`, and `--scenario database_timeout` runs the history endpoint case below. `make scenario` runs the timeout case from the Python runner.
+The same request with `X-Error-Style: honest` returns a 504 and says the order service timed out. That gap between the two answers is what DoomVouch records. With the demo app running, `make scenario` runs this case from the Rust engine and appends the raw response, next to the fault that was actually injected, to `evidence.jsonl`. The other cases run the same way with `--scenario`, for example `cargo run --manifest-path engine/Cargo.toml -- --scenario upstream_rate_limit`, and `--scenario database_timeout` runs the history endpoint case below.
 
 In lying mode the other faults are misreported too: a downstream 500 becomes `400 Your request payload is invalid`, and a rate limit turns into a 500 that tells you to retry immediately. In honest mode a rate limit is a 429 with the wait time attached, as it should be.
 
@@ -80,9 +82,8 @@ Early. What is here now:
 - a FastAPI skeleton with a health endpoint and environment-based config
 - `demo_target/`, the small orders API described above, covering all seven fault scenarios
 - `engine/`, the Rust engine: it runs all seven scenarios, appends raw evidence to a JSON lines file, and prints the extracted claim and verdict
-- the original one-fault scenario runner in Python, kept for now in the same evidence shape
 - Postgres and Redis in Docker Compose for local development, not used by the runner yet
-- a CI workflow (`.github/workflows/ci.yml`) that runs the Rust tests, the Python tests, and the fourteen-case eval against the demo target on every push and pull request; its first run happens on the next push, so there is no status badge yet
+- a CI workflow (`.github/workflows/ci.yml`) that runs the Rust tests, the Python tests, and the fourteen-case eval against the demo target on every push and pull request
 
 Claim extraction runs over the detail and advice fields, behind a provider interface (`engine/src/provider.rs`). The default extractor is a keyword pass; `--extractor model` uses an HTTP model backend instead. A model reply outside the cause and fix schema reads as Unknown rather than being trusted, and a reply that is not JSON is an error, not a claim. Verdicts compare the claimed cause and fix with the injected fault, so a right cause with the wrong fix still reads as Misleading. Recovery replay covers caller-side fixes against the demo target, with the fault still injected; operator-side fixes come back as not replayable here. Each run appends one evidence line carrying the raw response, the claim, the verdict, and the replay result; older lines without those fields still read back.
 
@@ -103,8 +104,7 @@ Run the two services in separate terminals:
 ```bash
 make run    # DoomVouch API on :8000
 make demo   # demo orders API on :8001
-make scenario-rust   # upstream-timeout run from the Rust engine, evidence to evidence.jsonl
-make scenario        # the same case from the Python runner
+make scenario        # upstream-timeout run from the Rust engine, evidence to evidence.jsonl
 make eval            # all seven scenarios, honest and lying, verdicts checked
 ```
 
