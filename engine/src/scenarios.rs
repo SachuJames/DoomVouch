@@ -150,9 +150,8 @@ pub fn run_upstream_timeout(
     run_scenario(&SCENARIOS[0], base_url, evidence_path, style, order_id)
 }
 
-// UTC timestamp in the same shape the Python runner writes
-// (2026-12-18T16:56:43+00:00), without pulling in a date crate for
-// one format string.
+// UTC timestamp like 2026-12-18T16:56:43+00:00, without pulling in
+// a date crate for one format string.
 fn utc_now_iso() -> String {
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)

@@ -4,8 +4,8 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-// Same JSON shape the Python runner writes, so evidence files stay
-// readable no matter which runner produced a line.
+// One JSON object per line, append-only. Older lines may be missing
+// the claim, verdict, and recovery fields added later.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Record {
     pub scenario: String,
