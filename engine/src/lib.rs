@@ -7,4 +7,5 @@ pub mod eval;
 pub mod evidence;
 pub mod provider;
 pub mod recovery;
+pub mod report;
 pub mod scenarios;

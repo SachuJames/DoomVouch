@@ -1,4 +1,4 @@
-.PHONY: run demo scenario eval test test-rust up down
+.PHONY: run demo scenario eval report test test-rust up down
 
 run:
 	uvicorn doomvouch.main:app --reload --port 8000
@@ -11,6 +11,9 @@ scenario:
 
 eval:
 	cargo run --quiet --manifest-path engine/Cargo.toml -- --eval
+
+report:
+	cargo run --quiet --manifest-path engine/Cargo.toml -- --report
 
 test:
 	python -m pytest

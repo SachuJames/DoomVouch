@@ -7,6 +7,7 @@ use doomvouch_engine::provider::{
     judge_with, ClaimExtractor, HttpModelProvider, KeywordExtractor, ModelExtractor,
 };
 use doomvouch_engine::recovery::replay_fix;
+use doomvouch_engine::report::{format_report, summarize};
 use doomvouch_engine::scenarios::{collect_scenario, scenario_by_name, SCENARIOS};
 
 fn main() -> ExitCode {
@@ -17,6 +18,7 @@ fn main() -> ExitCode {
     let mut scenario_name = "upstream_timeout".to_string();
     let mut extractor_name = "keyword".to_string();
     let mut eval = false;
+    let mut report = false;
 
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -41,11 +43,12 @@ fn main() -> ExitCode {
             "--scenario" => scenario_name = value("--scenario"),
             "--extractor" => extractor_name = value("--extractor"),
             "--eval" => eval = true,
+            "--report" => report = true,
             "-h" | "--help" => {
                 println!(
                     "usage: doomvouch [--scenario NAME] [--base-url URL] \
                      [--style honest|lying] [--order-id N] [--evidence PATH] \
-                     [--extractor keyword|model] [--eval]\n\
+                     [--extractor keyword|model] [--eval] [--report]\n\
                      scenarios: upstream_timeout, upstream_error, \
                      upstream_rate_limit, upstream_bad_credentials, \
                      upstream_dns_failure, upstream_slow, \
@@ -58,6 +61,19 @@ fn main() -> ExitCode {
                 return ExitCode::from(2);
             }
         }
+    }
+
+    if report {
+        return match summarize(&evidence) {
+            Ok(summary) => {
+                print!("{}", format_report(&evidence, &summary));
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                eprintln!("could not read evidence: {err}");
+                ExitCode::FAILURE
+            }
+        };
     }
 
     // Build the extractor before running anything, so a missing
