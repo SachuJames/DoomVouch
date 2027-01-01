@@ -1,7 +1,4 @@
-.PHONY: run demo scenario all eval report test test-rust up down
-
-run:
-	uvicorn doomvouch.main:app --reload --port 8000
+.PHONY: demo scenario all eval report test test-rust up down
 
 demo:
 	uvicorn demo_target.main:app --reload --port 8001

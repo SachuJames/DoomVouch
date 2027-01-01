@@ -21,7 +21,7 @@ dev = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["doomvouch*", "demo_target*"]
+include = ["demo_target*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
