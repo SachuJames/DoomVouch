@@ -84,9 +84,33 @@ pub fn format_report(path: &Path, report: &Report) -> String {
     out
 }
 
+// The same counts as format_report, as JSON for anything that
+// wants to read them without parsing prose.
+pub fn format_report_json(path: &Path, report: &Report) -> String {
+    let value = serde_json::json!({
+        "evidence": path.display().to_string(),
+        "records": report.total,
+        "skipped_malformed_lines": report.skipped,
+        "verdicts": {
+            "Accurate": report.accurate,
+            "Unverified": report.unverified,
+            "Misleading": report.misleading,
+            "no_verdict": report.no_verdict,
+        },
+        "scenarios": report.scenarios,
+        "recovery": {
+            "helped": report.helped,
+            "did_not_help": report.did_not_help,
+            "not_replayable": report.not_replayable,
+            "none_recorded": report.no_recovery,
+        },
+    });
+    format!("{}\n", serde_json::to_string_pretty(&value).unwrap())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{format_report, summarize};
+    use super::{format_report, format_report_json, summarize};
 
     fn temp_path(name: &str) -> std::path::PathBuf {
         let path = std::env::temp_dir().join(format!(
@@ -163,6 +187,34 @@ mod tests {
         let text = format_report(&path, &report);
         assert!(text.contains("records: 4"));
         assert!(text.contains("upstream_timeout: 2"));
+    }
+
+    #[test]
+    fn json_report_carries_the_same_counts() {
+        let path = temp_path("json");
+        let lines = [
+            line("upstream_timeout", Some("Misleading"), Some("did not help")),
+            line(
+                "upstream_rate_limit",
+                Some("Accurate"),
+                Some("not replayable here"),
+            ),
+            line("upstream_slow", None, None),
+            "not json".to_string(),
+        ];
+        std::fs::write(&path, lines.join("\n") + "\n").unwrap();
+        let report = summarize(&path).unwrap();
+        let value: serde_json::Value =
+            serde_json::from_str(&format_report_json(&path, &report)).unwrap();
+        assert_eq!(value["records"], 3);
+        assert_eq!(value["skipped_malformed_lines"], 1);
+        assert_eq!(value["verdicts"]["Accurate"], 1);
+        assert_eq!(value["verdicts"]["Misleading"], 1);
+        assert_eq!(value["verdicts"]["no_verdict"], 1);
+        assert_eq!(value["scenarios"]["upstream_timeout"], 1);
+        assert_eq!(value["recovery"]["did_not_help"], 1);
+        assert_eq!(value["recovery"]["not_replayable"], 1);
+        assert_eq!(value["recovery"]["none_recorded"], 1);
     }
 
     #[test]

@@ -7,7 +7,7 @@ use doomvouch_engine::provider::{
     judge_with, ClaimExtractor, HttpModelProvider, KeywordExtractor, ModelExtractor,
 };
 use doomvouch_engine::recovery::replay_fix;
-use doomvouch_engine::report::{format_report, summarize};
+use doomvouch_engine::report::{format_report, format_report_json, summarize};
 use doomvouch_engine::scenarios::{
     collect_scenario, format_scenarios, scenario_by_name, SCENARIOS,
 };
@@ -23,6 +23,7 @@ fn main() -> ExitCode {
     let mut report = false;
     let mut all = false;
     let mut list = false;
+    let mut json = false;
 
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -50,11 +51,12 @@ fn main() -> ExitCode {
             "--report" => report = true,
             "--all" => all = true,
             "--list" => list = true,
+            "--json" => json = true,
             "-h" | "--help" => {
                 println!(
                     "usage: doomvouch [--scenario NAME] [--base-url URL] \
                      [--style honest|lying] [--order-id N] [--evidence PATH] \
-                     [--extractor keyword|model] [--eval] [--report] [--all] [--list]\n\
+                     [--extractor keyword|model] [--eval] [--report [--json]] [--all] [--list]\n\
                      scenarios: upstream_timeout, upstream_error, \
                      upstream_rate_limit, upstream_bad_credentials, \
                      upstream_dns_failure, upstream_slow, \
@@ -74,10 +76,19 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
+    if json && !report {
+        eprintln!("--json only works with --report");
+        return ExitCode::from(2);
+    }
+
     if report {
         return match summarize(&evidence) {
             Ok(summary) => {
-                print!("{}", format_report(&evidence, &summary));
+                if json {
+                    print!("{}", format_report_json(&evidence, &summary));
+                } else {
+                    print!("{}", format_report(&evidence, &summary));
+                }
                 ExitCode::SUCCESS
             }
             Err(err) => {
