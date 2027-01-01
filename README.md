@@ -10,7 +10,7 @@ DoomVouch checks whether an API's error messages are telling the truth. It injec
 
 Bad error messages are expensive in a quiet way. Someone gets paged, follows the advice in the message, and burns an hour on credentials that were never wrong. This is a tool for catching that in testing instead of during an incident. An error message is a claim, and claims here have to hold up.
 
-**Contents:** [Verdicts](#verdicts) · [How it works](#how-it-works) · [Caught in a lie](#caught-in-a-lie) · [What a report looks like](#what-a-report-looks-like) · [Status](#status) · [Running locally](#running-locally) · [Roadmap](#roadmap)
+**Contents:** [Verdicts](#verdicts) · [How it works](#how-it-works) · [Caught in a lie](#caught-in-a-lie) · [What a report looks like](#what-a-report-looks-like) · [Status](#status) · [Running locally](#running-locally) · [Results so far](#results-so-far) · [Roadmap](#roadmap)
 
 ## Verdicts
 
@@ -124,6 +124,12 @@ DOOMVOUCH_MODEL=<model name> DOOMVOUCH_MODEL_API_KEY=<key> \
 DOOMVOUCH_MODEL=llama3.1 DOOMVOUCH_MODEL_ENDPOINT=http://localhost:11434/v1/chat/completions \
   cargo run --manifest-path engine/Cargo.toml -- --extractor model
 ```
+
+## Results so far
+
+On 1 January 2027 the eval run (`make eval`, keyword extractor, demo target running locally) passed all fourteen cases: seven scenarios in honest style all judged Accurate, the same seven in lying style all judged Misleading, including the bad-credentials control case where the cause is right and the advice is wrong. CI runs the same fourteen cases on every push, so that number is checked continuously rather than claimed once.
+
+The honest limit: fourteen cases against one demo target whose wording the keyword extractor was written to recognise is a regression check, not proof the extractor handles error messages in the wild. Wording it does not recognise comes back Unverified by design. The model extractor can be scored against the same fourteen cases, but it has not been run against a real hosted model or a local model server yet, so there is no model number to report.
 
 ## Roadmap
 
