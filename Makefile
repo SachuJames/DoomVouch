@@ -1,4 +1,4 @@
-.PHONY: demo scenario all eval report test test-rust up down
+.PHONY: demo scenario all eval report list test test-rust up down
 
 demo:
 	uvicorn demo_target.main:app --reload --port 8001
@@ -26,3 +26,6 @@ up:
 
 down:
 	docker compose down
+
+list:
+	cargo run --quiet --manifest-path engine/Cargo.toml -- --list

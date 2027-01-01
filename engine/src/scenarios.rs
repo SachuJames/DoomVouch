@@ -72,6 +72,19 @@ pub fn scenario_by_name(name: &str) -> Option<&'static Scenario> {
     SCENARIOS.iter().find(|scenario| scenario.name == name)
 }
 
+// One line per scenario: the name --scenario takes, the fault it
+// injects, and what that fault means in plain words.
+pub fn format_scenarios() -> String {
+    let mut out = String::new();
+    for scenario in SCENARIOS {
+        out.push_str(&format!(
+            "{}: injects {} ({})\n",
+            scenario.name, scenario.fault, scenario.description
+        ));
+    }
+    out
+}
+
 pub fn run_scenario(
     scenario: &Scenario,
     base_url: &str,
@@ -183,7 +196,7 @@ fn format_iso(secs: i64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{format_iso, scenario_by_name};
+    use super::{format_iso, format_scenarios, scenario_by_name, SCENARIOS};
 
     #[test]
     fn database_timeout_uses_the_history_endpoint() {
@@ -191,6 +204,17 @@ mod tests {
         assert_eq!(scenario.fault, "db_timeout");
         assert_eq!(scenario.path_suffix, "/history");
         assert_eq!(scenario.fault_header, "X-Database-Fault");
+    }
+
+    #[test]
+    fn listing_names_every_scenario_and_its_fault() {
+        let listing = format_scenarios();
+        assert_eq!(listing.lines().count(), SCENARIOS.len());
+        for scenario in SCENARIOS {
+            assert!(listing.contains(scenario.name), "{}", scenario.name);
+            assert!(listing.contains(scenario.fault), "{}", scenario.fault);
+        }
+        assert!(listing.contains("database_timeout: injects db_timeout"));
     }
 
     #[test]

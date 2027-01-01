@@ -8,7 +8,9 @@ use doomvouch_engine::provider::{
 };
 use doomvouch_engine::recovery::replay_fix;
 use doomvouch_engine::report::{format_report, summarize};
-use doomvouch_engine::scenarios::{collect_scenario, scenario_by_name, SCENARIOS};
+use doomvouch_engine::scenarios::{
+    collect_scenario, format_scenarios, scenario_by_name, SCENARIOS,
+};
 
 fn main() -> ExitCode {
     let mut base_url = "http://localhost:8001".to_string();
@@ -20,6 +22,7 @@ fn main() -> ExitCode {
     let mut eval = false;
     let mut report = false;
     let mut all = false;
+    let mut list = false;
 
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -46,11 +49,12 @@ fn main() -> ExitCode {
             "--eval" => eval = true,
             "--report" => report = true,
             "--all" => all = true,
+            "--list" => list = true,
             "-h" | "--help" => {
                 println!(
                     "usage: doomvouch [--scenario NAME] [--base-url URL] \
                      [--style honest|lying] [--order-id N] [--evidence PATH] \
-                     [--extractor keyword|model] [--eval] [--report] [--all]\n\
+                     [--extractor keyword|model] [--eval] [--report] [--all] [--list]\n\
                      scenarios: upstream_timeout, upstream_error, \
                      upstream_rate_limit, upstream_bad_credentials, \
                      upstream_dns_failure, upstream_slow, \
@@ -63,6 +67,11 @@ fn main() -> ExitCode {
                 return ExitCode::from(2);
             }
         }
+    }
+
+    if list {
+        print!("{}", format_scenarios());
+        return ExitCode::SUCCESS;
     }
 
     if report {
