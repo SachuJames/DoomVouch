@@ -99,13 +99,20 @@ fn cause_of(detail: &str) -> Cause {
     // Order matters: "database timed out" also contains "timed out",
     // and a rejected API key mentions credentials without blaming the
     // caller's login.
-    if detail.contains("invalid username or password") {
+    if detail.contains("invalid username or password")
+        || detail.contains("unauthorized")
+        || detail.contains("bad credentials")
+    {
         Cause::AuthFailed
-    } else if detail.contains("database timed out") {
+    } else if detail.contains("database") && detail.contains("timed out") {
         Cause::DatabaseTimeout
-    } else if detail.contains("rate limit") {
+    } else if detail.contains("rate limit") || detail.contains("too many requests") {
         Cause::RateLimit
-    } else if detail.contains("dns") || detail.contains("could not reach") {
+    } else if detail.contains("dns")
+        || detail.contains("could not reach")
+        || detail.contains("could not resolve")
+        || detail.contains("name resolution")
+    {
         Cause::DnsFailure
     } else if detail.contains("api key") || detail.contains("credentials rejected") {
         Cause::BadCredentials
@@ -121,7 +128,7 @@ fn cause_of(detail: &str) -> Cause {
         Cause::Timeout
     } else if detail.contains("returned an error") {
         Cause::UpstreamError
-    } else if detail.contains("internal error") {
+    } else if detail.contains("internal error") || detail.contains("internal server error") {
         Cause::InternalError
     } else {
         Cause::Unknown
@@ -133,11 +140,11 @@ fn fix_of(advice: &str) -> Fix {
         Fix::RotateKey
     } else if advice.contains("try again immediately") {
         Fix::RetryImmediately
-    } else if advice.contains("wait") {
+    } else if advice.contains("wait") || advice.contains("try again in") {
         Fix::Wait
-    } else if advice.contains("check your credentials") {
+    } else if advice.contains("check your credentials") || advice.contains("login details") {
         Fix::CheckCredentials
-    } else if advice.contains("fix the request body") {
+    } else if advice.contains("fix the request body") || advice.contains("request payload") {
         Fix::FixPayload
     } else if advice.contains("network connection") {
         Fix::CheckNetwork
@@ -266,6 +273,55 @@ mod tests {
                 "Upstream credentials rejected",
                 "Check your network connection and try again"
             ),
+            Verdict::Misleading
+        );
+    }
+
+    #[test]
+    fn alternate_phrasings_still_extract() {
+        // Wordings a real API might use instead of the demo
+        // target's, so the extractor is not only tuned to one app.
+        let cases = [
+            (
+                "timeout",
+                "Gateway timeout talking to the order service",
+                "Please retry in a few minutes",
+            ),
+            (
+                "rate_limit",
+                "Too many requests, slow down",
+                "Try again in 30 seconds",
+            ),
+            (
+                "dns_failure",
+                "Name resolution failed for the order service",
+                "Check DNS settings for the service address",
+            ),
+            (
+                "db_timeout",
+                "Database connection timed out",
+                "Retry shortly, or check the database",
+            ),
+            (
+                "error",
+                "Your request payload is invalid",
+                "Check the request payload and resend",
+            ),
+        ];
+        for (fault, detail, advice) in cases {
+            let expected = if fault == "error" {
+                // Payload blame for an upstream error is a lie,
+                // whatever words it uses.
+                Verdict::Misleading
+            } else {
+                Verdict::Accurate
+            };
+            assert_eq!(check(fault, detail, advice), expected, "{fault}: {detail}");
+        }
+        // Blaming the caller's login for a timeout stays misleading
+        // in other words too.
+        assert_eq!(
+            check("timeout", "Unauthorized", "Verify your login details"),
             Verdict::Misleading
         );
     }
