@@ -79,17 +79,16 @@ The runner records the injected fault and the raw response for this case, extrac
 
 Early. What is here now:
 
-- a FastAPI skeleton with a health endpoint and environment-based config
 - `demo_target/`, the small orders API described above, covering all seven fault scenarios
 - `engine/`, the Rust engine: it runs all seven scenarios, appends raw evidence to a JSON lines file, and prints the extracted claim and verdict
-- Postgres and Redis in Docker Compose for local development, not used by the runner yet
+- the demo target in Docker Compose, if you would rather not run it directly
 - a CI workflow (`.github/workflows/ci.yml`) that runs the Rust tests, the Python tests, and the fourteen-case eval against the demo target on every push and pull request
 
 Claim extraction runs over the detail and advice fields, behind a provider interface (`engine/src/provider.rs`). The default extractor is a keyword pass; `--extractor model` uses an HTTP model backend instead. A model reply outside the cause and fix schema reads as Unknown rather than being trusted, and a reply that is not JSON is an error, not a claim. Verdicts compare the claimed cause and fix with the injected fault, so a right cause with the wrong fix still reads as Misleading. Recovery replay covers caller-side fixes against the demo target, with the fault still injected; operator-side fixes come back as not replayable here. Each run appends one evidence line carrying the raw response, the claim, the verdict, and the replay result; older lines without those fields still read back.
 
 ## Running locally
 
-You need Python 3.11+ for the demo target and the API skeleton, and a Rust toolchain for the engine in `engine/`.
+You need Python 3.11+ for the demo target, and a Rust toolchain for the engine in `engine/`.
 
 ```bash
 python -m venv .venv
@@ -99,17 +98,16 @@ make test
 make test-rust
 ```
 
-Run the two services in separate terminals:
+Run the demo target in one terminal, then the engine commands in another:
 
 ```bash
-make run    # DoomVouch API on :8000
 make demo   # demo orders API on :8001
 make scenario        # upstream-timeout run from the Rust engine, evidence to evidence.jsonl
 make eval            # all seven scenarios, honest and lying, verdicts checked
 make report          # counts over the evidence file so far
 ```
 
-Postgres and Redis, if you want them:
+The demo target in Docker, if you prefer:
 
 ```bash
 make up     # docker compose up -d
