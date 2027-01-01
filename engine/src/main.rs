@@ -19,6 +19,7 @@ fn main() -> ExitCode {
     let mut extractor_name = "keyword".to_string();
     let mut eval = false;
     let mut report = false;
+    let mut all = false;
 
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -44,11 +45,12 @@ fn main() -> ExitCode {
             "--extractor" => extractor_name = value("--extractor"),
             "--eval" => eval = true,
             "--report" => report = true,
+            "--all" => all = true,
             "-h" | "--help" => {
                 println!(
                     "usage: doomvouch [--scenario NAME] [--base-url URL] \
                      [--style honest|lying] [--order-id N] [--evidence PATH] \
-                     [--extractor keyword|model] [--eval] [--report]\n\
+                     [--extractor keyword|model] [--eval] [--report] [--all]\n\
                      scenarios: upstream_timeout, upstream_error, \
                      upstream_rate_limit, upstream_bad_credentials, \
                      upstream_dns_failure, upstream_slow, \
@@ -136,6 +138,24 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
 
+    if all {
+        let mut code = ExitCode::SUCCESS;
+        for scenario in SCENARIOS {
+            if run_one(
+                scenario,
+                &base_url,
+                &style,
+                order_id,
+                &evidence,
+                extractor.as_ref(),
+            ) != ExitCode::SUCCESS
+            {
+                code = ExitCode::FAILURE;
+            }
+        }
+        return code;
+    }
+
     let Some(scenario) = scenario_by_name(&scenario_name) else {
         let names: Vec<&str> = SCENARIOS.iter().map(|s| s.name).collect();
         eprintln!(
@@ -145,14 +165,32 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     };
 
-    match collect_scenario(scenario, &base_url, &style, order_id) {
+    run_one(
+        scenario,
+        &base_url,
+        &style,
+        order_id,
+        &evidence,
+        extractor.as_ref(),
+    )
+}
+
+fn run_one(
+    scenario: &doomvouch_engine::scenarios::Scenario,
+    base_url: &str,
+    style: &str,
+    order_id: u64,
+    evidence: &std::path::Path,
+    extractor: &dyn ClaimExtractor,
+) -> ExitCode {
+    match collect_scenario(scenario, base_url, style, order_id) {
         Ok(mut record) => {
             println!(
                 "{} ({style}): target answered {}",
                 record.scenario, record.response.status_code
             );
             let mut code = ExitCode::SUCCESS;
-            match judge_with(extractor.as_ref(), &record) {
+            match judge_with(extractor, &record) {
                 Ok((claim, verdict)) => {
                     println!(
                         "claim: {:?} / {:?}, verdict: {verdict}",
@@ -163,7 +201,7 @@ fn main() -> ExitCode {
                         fix: format!("{:?}", claim.fix),
                     });
                     record.verdict = Some(verdict.to_string());
-                    match replay_fix(scenario, &base_url, &style, order_id, claim.fix) {
+                    match replay_fix(scenario, base_url, style, order_id, claim.fix) {
                         Ok(recovery) => {
                             println!("recovery: {} ({})", recovery.outcome, recovery.note);
                             record.recovery = Some(StoredRecovery {
@@ -189,7 +227,7 @@ fn main() -> ExitCode {
             }
             // One append, after judging and replay, so the line
             // carries the whole run and nothing is rewritten later.
-            match append_evidence(&evidence, &record) {
+            match append_evidence(evidence, &record) {
                 Ok(()) => println!("evidence appended to {}", evidence.display()),
                 Err(err) => {
                     eprintln!("could not write evidence: {err}");
@@ -199,7 +237,7 @@ fn main() -> ExitCode {
             code
         }
         Err(err) => {
-            eprintln!("scenario failed: {err}");
+            eprintln!("{} failed: {err}", scenario.name);
             ExitCode::FAILURE
         }
     }
