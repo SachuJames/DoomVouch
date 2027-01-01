@@ -52,7 +52,7 @@ content-type: application/json
 {"detail":"Invalid username or password","advice":"Check your credentials and try again"}
 ```
 
-The same request with `X-Error-Style: honest` returns a 504 and says the order service timed out. That gap between the two answers is what DoomVouch records. With the demo app running, `make scenario` runs this case from the Rust engine and appends the raw response, next to the fault that was actually injected, to `evidence.jsonl`. The other cases run the same way with `--scenario`, for example `cargo run --manifest-path engine/Cargo.toml -- --scenario upstream_rate_limit`, and `--scenario database_timeout` runs the history endpoint case below.
+The same request with `X-Error-Style: honest` returns a 504 and says the order service timed out. That gap between the two answers is what DoomVouch records. With the demo app running, `make scenario` runs this case from the Rust engine and appends the raw response, next to the fault that was actually injected, to `evidence.jsonl`. `--list` prints all seven scenario names with the fault each one injects. The other cases run the same way with `--scenario`, for example `cargo run --manifest-path engine/Cargo.toml -- --scenario upstream_rate_limit`, and `--scenario database_timeout` runs the history endpoint case below.
 
 In lying mode the other faults are misreported too: a downstream 500 becomes `400 Your request payload is invalid`, and a rate limit turns into a 500 that tells you to retry immediately. In honest mode a rate limit is a 429 with the wait time attached, as it should be.
 
@@ -105,6 +105,7 @@ make demo   # demo orders API on :8001
 make scenario        # upstream-timeout run from the Rust engine, evidence to evidence.jsonl
 make eval            # all seven scenarios, honest and lying, verdicts checked
 make report          # counts over the evidence file so far
+make list            # the seven scenarios and the fault each injects
 ```
 
 The demo target in Docker, if you prefer:
